@@ -656,7 +656,7 @@ function renderOrb() {
     plan.innerHTML = '<span class="n">Entry</span><span class="p">' + fmt(o.entry) + '</span><span class="r">break close</span><span></span>' +
       '<span class="n">Stop</span><span class="p">' + fmt(o.stop) + '</span><span class="r">' + fmt(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%</span>" + (open ? rgCell(o.stop) : "<span></span>") +
       '<span class="n">Target</span><span class="p">' + fmt(o.tp) + '</span><span class="r">3R</span>' + (open ? rgCell(o.tp) : "<span></span>") +
-      (livePrice && open ? '<span class="n">Now</span><span class="p">' + fmt(livePrice) + '</span><span class="r">' + ((livePrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((livePrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
+      (livePrice && open ? '<span class="n">Now</span><span class="p" id="orbnowp">' + fmt(livePrice) + '</span><span class="r" id="orbnowr">' + ((livePrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((livePrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
     document.getElementById("orbrgnote").innerHTML = open ? rgNote() : "";
     orbSize();
     if (open) title = (o.side > 0 ? "▲ BULLISH" : "▼ BEARISH") + " signal · Bias Board";
@@ -860,14 +860,19 @@ function tick() {
 }
 function refresh() {
   Promise.all([candles(86400), candles(3600), candles(900)])
-    .then(function (r) { build(r[0], r[1], r[2]); mergeHist(r[2]); livePrice = r[2].length ? r[2][r[2].length - 1].c : null; renderMeter(); renderOrb(); pollTicker(); })
+    .then(function (r) { build(r[0], r[1], r[2]); mergeHist(r[2]); livePrice = livePrice || (r[2].length ? r[2][r[2].length - 1].c : null);   // keep the ticker price: the candle feed lags a few minutes renderMeter(); renderOrb(); pollTicker(); })
     .catch(function (e) { document.getElementById("updated").innerHTML = '<span class="err">price feed error, retrying</span>'; console.error(e); });
 }
 initPlanChart(); renderChecks(); tick(); setInterval(tick, 1000);
 /* live price: Coinbase's candle feed lags a few minutes, so the range tags use the ticker, every 10 seconds */
 function pollTicker() {
   fetch("https://api.exchange.coinbase.com/products/BTC-USD/ticker").then(function (r) { return r.json(); })
-    .then(function (j) { var p = +j.price; if (p > 0) { livePrice = p; tagRanges(); } }).catch(function () {});
+    .then(function (j) { var p = +j.price; if (p > 0) { livePrice = p; tagRanges(); showNow(); } }).catch(function () {});
+}
+function showNow() {   // BTC card's Now row follows the ticker every 10 s
+  var pe = document.getElementById("orbnowp"), re = document.getElementById("orbnowr"), o = orbLast;
+  if (!pe || !re || !o || !livePrice) return;
+  var r = (livePrice - o.entry) * o.side / o.R; pe.textContent = fmt(livePrice); re.textContent = (r >= 0 ? "+" : "") + r.toFixed(2) + "R";
 }
 refresh(); setInterval(refresh, 60000); setInterval(pollTicker, 10000);
 loadEth(); setInterval(loadEth, 60000); setInterval(pollEth, 10000);
