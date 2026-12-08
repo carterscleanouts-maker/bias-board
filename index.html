@@ -121,6 +121,7 @@
   <span class="now" id="session"></span>
   <div class="chips">
     <span class="chip" title="Opening range: the tested signal"><span class="k">Opening range</span><b id="x-orb" class="dir wait">…</b><span class="s" id="x-orbs"></span></span>
+    <span class="chip" title="ETH opening range: same rules on ETH"><span class="k">ETH</span><b id="x-eth" class="dir wait">…</b><span class="s" id="x-eths"></span></span>
     <span class="chip" title="Weekend gap: the extra tested trade"><span class="k">Gap</span><b id="x-ext" class="dir wait">…</b><span class="s" id="x-exts"></span></span>
     <span class="chip" title="Bias plan: untested" hidden><span class="k">Bias</span><b id="x-bias" class="dir wait">…</b><span class="s" id="x-biass"></span></span>
     <span class="chip" title="Big move meter: how likely a ~3% move is in the next 4h"><span class="k">Move</span><b id="x-move" class="dir wait">…</b><span class="s" id="x-moves"></span></span>
@@ -154,6 +155,15 @@
       </details>
     </div>
 
+    <div class="card xcard" id="ethcard">
+      <h3>ETH opening range · tested <span id="ethupd">loading…</span></h3>
+      <div class="signal"><span class="dir wait" id="ethdir">…</span><span class="agree" id="ethsub"></span></div>
+      <div class="how xmsg" id="ethmsg"></div><div class="plan xplan" id="ethplan"></div><div class="size xsize" id="ethsize"></div>
+      <div class="warn" id="ethwarn" hidden></div>
+      <details class="more" data-k="ethrules"><summary>Rules</summary>
+        <div class="how">Same rules as the BTC card, on ETH-USD: range 8:30–9:00 CT, first 15m <b>close</b> outside it before 11 AM CT with volume 1.5x normal, stop at the other side, target 3x, out by 3 PM CT. Never used to build the rules: on ETH Dec 2019–Dec 2026 it made +0.17R a trade, score 4.47, up all 7 years. Uses the same Risk $ as the BTC card. BTC and ETH often break the same way, so on days both fire, two stops can land together.</div>
+      </details>
+    </div>
     <div class="xhead">Extra tested trade <span title="Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone on all three tests (seen BTC 2019–26, unseen BTC 2016–19, unseen ETH 2019–26). The gap trade is out by 8:25 AM CT Monday, before the opening range.">ⓘ</span></div>
     <div class="card xcard" id="xgap">
       <h3>Weekend gap <span class="xwhen"></span></h3>
@@ -585,32 +595,33 @@ function tagRanges() {
     n.textContent = S && px && n.innerHTML ? "Range = Big Move Meter (" + S.level + "), next 4h from " + fmt(px) + ": typical ±" + fmt(S.med) + ", 1 in 4 ±" + fmt(S.p75) + ". Says how far, never which way." : n.textContent;
   });
 }
-function orbDay(y, m, d) {
+function orbDay(y, m, d, arr) {
+  var H = arr || hist15;
   var t930 = nyToUtc(y, m, d, 9) / 1000 + 1800, t10 = t930 + 1800, tNoon = t930 + 9000, t16 = t930 + 23400;
   var wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7, now = Date.now() / 1000;
   var o = { y: y, m: m, d: d, t930: t930, t10: t10, tNoon: tNoon, t16: t16, wd: wd };
   if (wd >= 5) { o.state = "weekend"; return o; }
   if (now < t930) { o.state = "before"; return o; }
-  var idx = {}; hist15.forEach(function (c, i) { idx[c.t] = i; });
+  var idx = {}; H.forEach(function (c, i) { idx[c.t] = i; });
   var a = idx[t930], b = idx[t930 + 900];
   if (a == null || b == null) { o.state = now < t10 ? "forming" : "nodata"; return o; }
-  o.hi = Math.max(hist15[a].h, hist15[b].h); o.lo = Math.min(hist15[a].l, hist15[b].l);
+  o.hi = Math.max(H[a].h, H[b].h); o.lo = Math.min(H[a].l, H[b].l);
   for (var t = t10; t < tNoon; t += 900) {
     var i = idx[t]; if (i == null) break;
-    var c = hist15[i];
+    var c = H[i];
     if (c.c > o.hi || c.c < o.lo) {
-      var s = c.c > o.hi ? 1 : -1, prev = hist15.slice(Math.max(0, i - 96), i), avg = prev.reduce(function (x, z) { return x + z.v; }, 0) / Math.max(1, prev.length);
+      var s = c.c > o.hi ? 1 : -1, prev = H.slice(Math.max(0, i - 96), i), avg = prev.reduce(function (x, z) { return x + z.v; }, 0) / Math.max(1, prev.length);
       o.side = s; o.breakT = t; o.rvol = avg ? c.v / avg : 0; o.entry = c.c;
       if (o.rvol < 1.5) { o.state = "novol"; return o; }
       o.state = "signal"; o.stop = s > 0 ? o.lo : o.hi; o.R = Math.abs(o.entry - o.stop); o.tp = o.entry + s * 3 * o.R;
       // what happened since (15m candles, so about)
       o.result = null;
-      for (var k = i + 1; k < hist15.length && hist15[k].t < t16; k++) {
-        var x = hist15[k], hitS = s > 0 ? x.l <= o.stop : x.h >= o.stop, hitT = s > 0 ? x.h >= o.tp : x.l <= o.tp;
+      for (var k = i + 1; k < H.length && H[k].t < t16; k++) {
+        var x = H[k], hitS = s > 0 ? x.l <= o.stop : x.h >= o.stop, hitT = s > 0 ? x.h >= o.tp : x.l <= o.tp;
         if (hitS) { o.result = "stop"; o.exitK = k; break; } if (hitT) { o.result = "target"; o.exitK = k; break; }
       }
       if (!o.result && now >= t16) o.result = "time";
-      if (o.result === "time" && idx[t16 - 900] != null) o.exit = hist15[idx[t16 - 900]].c;
+      if (o.result === "time" && idx[t16 - 900] != null) o.exit = H[idx[t16 - 900]].c;
       if (o.result === "stop") o.exit = o.stop; if (o.result === "target") o.exit = o.tp;
       if (o.exit != null) o.r = (o.exit - o.entry) * s / o.R;
       return o;
@@ -783,7 +794,59 @@ function orbSize() {
   try { localStorage.setItem("bb.orbRisk", String(risk)); } catch (e) {}
 }
 try { var _r = localStorage.getItem("bb.orbRisk"); if (_r) document.getElementById("orbrisk").value = _r; } catch (e) {}
-document.getElementById("orbrisk").addEventListener("input", function () { orbSize(); updateCleared(); try { renderExtra(); } catch (e) {} });
+document.getElementById("orbrisk").addEventListener("input", function () { orbSize(); updateCleared(); try { renderExtra(); renderEth(); } catch (e) {} });
+/* ---------- ETH opening range: same rules as the BTC card, on Coinbase ETH-USD 15m candles ---------- */
+var ETH_API = "https://api.exchange.coinbase.com/products/ETH-USD/", ethHist = [], ethPrice = null, ethLast = null;
+function fmtE(n) { return n == null || isNaN(n) ? "–" : "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function loadEth() {
+  var end = Math.floor(Date.now() / 900000) * 900;
+  return cbJSON(ETH_API + "candles?granularity=900&start=" + new Date((end - 299 * 900) * 1000).toISOString() + "&end=" + new Date(end * 1000).toISOString())
+    .then(function (d) {
+      var m = {}, now = Date.now() / 1000;
+      ethHist.concat(d.map(function (c) { return { t: c[0], l: c[1], h: c[2], o: c[3], c: c[4], v: c[5] }; })).forEach(function (c) { m[c.t] = c; });
+      ethHist = Object.keys(m).map(function (k) { return m[k]; }).filter(function (c) { return c.t + 900 <= now; }).sort(function (a, b) { return a.t - b.t; }).slice(-600);
+      if (ethHist.length) ethPrice = ethPrice || ethHist[ethHist.length - 1].c;
+      renderEth();
+    }).catch(function (e) { document.getElementById("ethupd").innerHTML = '<span class="err">ETH feed error, retrying</span>'; console.error(e); });
+}
+function pollEth() {
+  fetch(ETH_API + "ticker").then(function (r) { return r.json(); }).then(function (j) { var p = +j.price; if (p > 0) { ethPrice = p; renderEth(); } }).catch(function () {});
+}
+function renderEth() {
+  if (ethHist.length < 100) return;
+  var p = nyParts(Date.now()), o = orbDay(p.y, p.m, p.d, ethHist), dir = document.getElementById("ethdir"), sub = document.getElementById("ethsub"),
+      msg = document.getElementById("ethmsg"), plan = document.getElementById("ethplan"), sz = document.getElementById("ethsize"), warn = document.getElementById("ethwarn");
+  var ct = function (t) { return new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT"; };
+  ethLast = o.state === "signal" && !o.result ? o : null; plan.innerHTML = ""; sz.innerHTML = ""; msg.innerHTML = ""; warn.hidden = true;
+  if (o.state === "weekend") { dir.textContent = "OFF"; sub.textContent = "weekend"; }
+  else if (o.state === "before") { dir.textContent = "WAIT"; sub.textContent = "range forms at " + ct(o.t930); }
+  else if (o.state === "forming" || o.state === "nodata") { dir.textContent = "WAIT"; sub.textContent = "range forming"; }
+  else if (o.state === "watching") {
+    dir.textContent = "WATCH"; sub.textContent = "until " + ct(o.tNoon);
+    plan.innerHTML = '<span class="n">Range high</span><span class="p">' + fmtE(o.hi) + '</span><span class="r">long above</span><span></span><span class="n">Range low</span><span class="p">' + fmtE(o.lo) + '</span><span class="r">short below</span><span></span>';
+  }
+  else if (o.state === "novol") { dir.textContent = "NO TRADE"; sub.textContent = "today"; msg.textContent = "Closed " + (o.side > 0 ? "above" : "below") + " the range at " + ct(o.breakT + 900) + ", but volume was only " + o.rvol.toFixed(1) + "x (needs 1.5x). Done for today."; }
+  else if (o.state === "nobreak") { dir.textContent = "NO TRADE"; sub.textContent = "today"; msg.textContent = "No 15m close outside " + fmtE(o.lo) + "–" + fmtE(o.hi) + " by 11 AM CT."; }
+  if (o.state !== "signal") dir.className = "dir wait";
+  else {
+    var open = !o.result;
+    dir.textContent = o.side > 0 ? "BULLISH" : "BEARISH"; dir.className = "dir " + (o.side > 0 ? "long" : "short");
+    sub.textContent = open ? "signal at " + ct(o.breakT + 900) + " · volume " + o.rvol.toFixed(1) + "x" : (o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed at 3 PM CT") + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "");
+    msg.innerHTML = open ? "ETH/USD in Tradeify. Enter at market if you're taking it, stop and target first. If neither hits, close at <b style='color:#fff'>" + ct(o.t16) + "</b>." : "Today's ETH trade is done.";
+    plan.innerHTML = '<span class="n">Entry</span><span class="p">' + fmtE(o.entry) + '</span><span class="r">break close</span><span></span>' +
+      '<span class="n">Stop</span><span class="p">' + fmtE(o.stop) + '</span><span class="r">' + fmtE(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%</span><span></span>" +
+      '<span class="n">Target</span><span class="p">' + fmtE(o.tp) + '</span><span class="r">3R</span><span></span>' +
+      (ethPrice && open ? '<span class="n">Now</span><span class="p">' + fmtE(ethPrice) + '</span><span class="r">' + ((ethPrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((ethPrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
+    if (open) {
+      var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / o.R, notional = qty * o.entry, lev = notional / 5000;
+      sz.innerHTML = "Risk $" + risk + " → <b>" + qty.toFixed(3) + " ETH</b> · <b>" + fmt(notional) + "</b> · <b>" + lev.toFixed(1) + "x</b>" + (lev > 10 ? " (over 10x)" : "");
+      if (orbLast && 2 * risk > 150) { warn.hidden = false; warn.textContent = "The BTC trade is open too: two stops = $" + (2 * risk) + ", over the $150 daily limit. Lower the risk to $" + Math.floor(75) + " or less each, or skip one."; }
+    }
+  }
+  var chip = document.getElementById("x-eth"); chip.textContent = dir.textContent; chip.className = dir.className;
+  document.getElementById("x-eths").textContent = (sub.textContent.match(/[+−-][0-9.]+R/) || [""])[0];   // keep the header short
+  document.getElementById("ethupd").textContent = "as of " + new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT";
+}
 /* ---------- clock + refresh ---------- */
 function tick() {
   var now = new Date(), p = nyParts(now.getTime()), t = p.h + p.mi / 60;
@@ -807,6 +870,7 @@ function pollTicker() {
     .then(function (j) { var p = +j.price; if (p > 0) { livePrice = p; tagRanges(); } }).catch(function () {});
 }
 refresh(); setInterval(refresh, 60000); setInterval(pollTicker, 10000);
+loadEth(); setInterval(loadEth, 60000); setInterval(pollEth, 10000);
 loadHistory().then(function () { renderMeter(); renderOrb(); }).catch(function (e) { document.getElementById("meterupd").innerHTML = '<span class="err">history load failed, retrying</span>'; console.error(e); setTimeout(function () { loadHistory().then(renderMeter); }, 15000); });
 </script>
 <script>
