@@ -71,6 +71,12 @@
   .rg { text-align:right; font-size:11px; white-space:nowrap; }
   .rg.in { color:var(--blue); } .rg.edge { color:var(--amber); } .rg.out { color:var(--dim); }
   .rgnote { color:var(--dim); font-size:11px; margin-top:4px; }
+  .odds { margin-top:8px; } .odds:empty { display:none; }
+  .odds .ot { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin-bottom:4px; }
+  .ob { display:grid; grid-template-columns:84px 1fr 38px; align-items:center; gap:8px; font-size:11.5px; color:var(--muted); margin:3px 0; }
+  .ob .tr { height:6px; border-radius:3px; background:#262B38; overflow:hidden; } .ob .tr i { display:block; height:100%; border-radius:3px; }
+  .ob b { color:#fff; text-align:right; font-variant-numeric:tabular-nums; }
+  .odds .on { color:var(--dim); font-size:11px; margin-top:4px; }
   .plan .n { color:var(--muted); }
   .plan .p { color:#fff; font-weight:600; text-align:right; }
   .plan .r { color:var(--muted); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
@@ -147,6 +153,7 @@
       <div class="signal"><span class="dir wait" id="orbdir">…</span><span class="agree" id="orbsub"></span></div>
       <div class="how" id="orbmsg"></div>
       <div class="plan" id="orbplan" style="margin-top:6px"></div>
+      <div class="odds" id="orbodds"></div>
       <div class="rgnote" id="orbrgnote"></div>
       <div class="size" id="orbsize">Risk $<input id="orbrisk" type="number" min="5" step="5" value="40"> →
         <b id="orbqty">–</b><span id="orbrest"> · <b id="orbnot">–</b> · <b id="orblev">–</b></span></div>
@@ -168,7 +175,7 @@
     <div class="card xcard" id="xgap">
       <h3>Weekend gap <span class="xwhen"></span></h3>
       <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
-      <div class="how xmsg"></div><div class="plan xplan"></div><div class="size xsize"></div>
+      <div class="how xmsg"></div><div class="plan xplan"></div><div class="odds" id="gapodds"></div><div class="size xsize"></div>
       <details class="more" data-k="xgaprules"><summary>Rules</summary>
         <div class="how">Sunday at 5 PM CT, compare BTC's 15m close with Friday's 4 PM CT close. If it's 0.5% or more away, trade in the gap's direction at market. Stop = the gap size. Target = 1x the gap. Out by 8:25 AM CT Monday. Alone: +0.17R a trade (score 3.2), the closest miss of the night.</div>
       </details>
@@ -665,6 +672,7 @@ function renderOrb() {
   if (lastChart && last) { try { drawPlanChart(lastChart.m15, lastChart.vws, orbLines().concat(last.levels.filter(function (x) { return x.st !== "swept"; }).map(function (x) { return { price: x.price, color: "#5C6370", title: x.name.replace(" high", " H").replace(" low", " L").replace("Prior day", "PD"), style: 3 }; }))); } catch (e) {} }
   document.getElementById("orbupd").textContent = "as of " + new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT";
   try { renderExtra(); } catch (e) { console.error(e); }
+  try { renderOrbOdds(); renderGapOdds(); } catch (e) { console.error(e); }
 }
 /* ---------- extra tested trades (round 5, final exam 2026-12-07): same rules as round5/s1_sessions/lab.py ----------
    second = lab.second(y,"any","any",1.5); gap = lab.gap_go(A,0.5,1.0,"mon925"); sunday = lab.orb(A,18,15,21,3,2.0,SUNDAY);
@@ -867,7 +875,36 @@ initPlanChart(); renderChecks(); tick(); setInterval(tick, 1000);
 /* live price: Coinbase's candle feed lags a few minutes, so the range tags use the ticker, every 10 seconds */
 function pollTicker() {
   fetch("https://api.exchange.coinbase.com/products/BTC-USD/ticker").then(function (r) { return r.json(); })
-    .then(function (j) { var p = +j.price; if (p > 0) { livePrice = p; tagRanges(); showNow(); } }).catch(function () {});
+    .then(function (j) { var p = +j.price; if (p > 0) { livePrice = p; tagRanges(); showNow(); try { renderOrbOdds(); renderGapOdds(); } catch (e) {} } }).catch(function () {});
+}
+/* ---------- past odds (round9/odds.py, 2026-12-08): how often past card trades in the same spot ended green / hit the target ---------- */
+var ODDS = {"orb":{"tb":[1,2,3,4,5],"rb":[-0.75,-0.5,-0.25,0,0.25,0.5,1,1.5,2],"cells":[[[137,0,0],[430,0,0],[695,3,0],[901,21,0],[804,79,0],[703,94,0],[985,98,0],[575,100,1],[294,100,3],[174,100,17]],[[191,0,0],[466,7,0],[823,15,0],[962,31,1],[832,66,0],[831,82,2],[1083,95,2],[542,95,8],[291,100,14],[171,100,47]],[[185,4,1],[536,11,1],[964,19,1],[1233,37,2],[1013,61,3],[865,78,3],[1064,88,6],[515,94,12],[261,96,29],[162,98,44]],[[209,7,0],[629,17,1],[1166,28,2],[1400,38,4],[1315,57,4],[914,70,5],[1054,82,9],[470,90,22],[233,93,33],[123,96,46]],[[168,10,2],[621,20,3],[1240,30,3],[1710,42,4],[1392,56,6],[917,65,8],[873,78,17],[368,87,31],[160,89,45],[85,94,52]],[[83,10,6],[288,22,4],[697,30,6],[1084,43,6],[902,55,8],[469,64,15],[372,72,22],[113,77,39],[35,86,57],[16,94,69]]],"row":[[973,5,1],[2970,13,1],[5585,22,2],[7290,37,3],[6258,61,4],[4699,76,5],[5431,87,8],[2583,93,15],[1274,96,23],[731,98,40]],"entry":{"vb":[2,2.5,3.5],"rows":[[616,40,12],[507,43,10],[580,48,9],[697,51,8]]}},"gap":{"tb":[4,8,12],"rb":[-0.75,-0.5,-0.25,0,0.25,0.5,1,1.5,2],"cells":[[[103,0,0],[397,2,0],[658,7,0],[914,27,1],[957,81,8],[785,93,6],[348,99,21],[0,null,null],[0,null,null],[0,null,null]],[[117,1,1],[449,10,4],[777,18,6],[1132,40,8],[1176,64,9],[866,84,18],[478,94,39],[0,null,null],[0,null,null],[0,null,null]],[[69,6,6],[431,16,10],[959,20,12],[1521,42,13],[1590,64,16],[917,78,27],[452,90,50],[0,null,null],[0,null,null],[0,null,null]],[[101,9,9],[304,20,18],[757,32,23],[2122,48,22],[2247,61,32],[811,76,48],[429,90,69],[0,null,null],[0,null,null],[0,null,null]]],"row":[[390,4,4],[1581,11,8],[3151,20,11],[5689,41,13],[5970,66,20],[3379,82,25],[1707,93,46],[0,null,null],[0,null,null],[0,null,null]],"entry":[683,56,38]},"note":"Built 2026-12-08 from 2400 opening range trades (BTC 2016-2026 + ETH 2019-2026) and 683 weekend gap trades, real 0.030% fee."};
+function oBin(edges, v) { var k = 0; while (k < edges.length && v >= edges[k]) k++; return k; }
+function oddsAt(tab, hl, rn) { var c = tab.cells[oBin(tab.tb, hl)][oBin(tab.rb, rn)]; return (!c || c[0] < 40) ? tab.row[oBin(tab.rb, rn)] : c; }
+function oddsHTML(title, green, target, note) {
+  var bar = function (lab, v, col) { return '<div class="ob"><span>' + lab + '</span><span class="tr"><i style="width:' + v + '%;background:' + col + '"></i></span><b>' + v + '%</b></div>'; };
+  return '<div class="ot">' + title + '</div>' + bar("Ends green", green, "#5B8DEF") + bar("Hits target", target, "#D4A657") + '<div class="on">' + note + '</div>';
+}
+function rNow(o) { return ((livePrice - o.entry) * o.side - 2 * o.entry * 0.0003) / o.R; }
+function renderOrbOdds() {
+  var el = document.getElementById("orbodds"), o = orbNow; if (!el) return;
+  if (!o) { el.innerHTML = ""; return; }
+  var E = ODDS.orb.entry, nowS = Date.now() / 1000;
+  if (o.state === "signal" && !o.result && livePrice) {
+    var hl = Math.max(0, (o.t16 - nowS) / 3600), rn = rNow(o), c = oddsAt(ODDS.orb, hl, rn), vb = E.rows[oBin(E.vb, o.rvol || 0)];
+    el.innerHTML = oddsHTML("Past odds from here", c[1], c[2], c[0].toLocaleString() + " past spots like this: " + hl.toFixed(1) + "h left, " + (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R. At entry, signals with " + (o.rvol || 0).toFixed(1) + "x volume ended green " + vb[1] + "% of the time.");
+  } else if (["before", "forming", "nodata", "watching"].indexOf(o.state) >= 0) {
+    var a = [0, 0, 0]; E.rows.forEach(function (r) { a[0] += r[0]; a[1] += r[0] * r[1]; a[2] += r[0] * r[2]; });
+    el.innerHTML = oddsHTML("Past odds when it fires", Math.round(a[1] / a[0]), Math.round(a[2] / a[0]), "From " + a[0].toLocaleString() + " past signals. Higher volume did a bit better: 1.5–2x ended green " + E.rows[0][1] + "%, 3.5x+ " + E.rows[3][1] + "%.");
+  } else el.innerHTML = "";
+}
+function renderGapOdds() {
+  var el = document.getElementById("gapodds"), g = xLast && xLast.gap; if (!el) return;
+  if (!g || g.state === "small" || g.result) { el.innerHTML = ""; return; }
+  if (g.state === "signal" && livePrice) {
+    var hl = Math.max(0, (g.tX - Date.now() / 1000) / 3600), rn = rNow(g), c = oddsAt(ODDS.gap, hl, rn);
+    el.innerHTML = oddsHTML("Past odds from here", c[1], c[2], c[0].toLocaleString() + " past spots like this: " + hl.toFixed(1) + "h left, " + (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R.");
+  } else { var e = ODDS.gap.entry; el.innerHTML = oddsHTML("Past odds when it fires", e[1], e[2], "From " + e[0] + " past weekend gap trades."); }
 }
 function showNow() {   // BTC card's Now row follows the ticker every 10 s
   var pe = document.getElementById("orbnowp"), re = document.getElementById("orbnowr"), o = orbLast;
