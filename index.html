@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bias Board</title>
+<style>
+  :root {
+    --bg:#0E1117; --panel:#131722; --line:#1E2230; --text:#C9CDD6; --muted:#8A8F98; --dim:#5C6370;
+    --blue:#5B8DEF; --slate:#6B7280; --amber:#D4A657; --stop:#C07A86; --tp:#7FB7A4; --entry:#D1D4DC;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  [hidden] { display:none !important; }
+  html, body { height:100%; background:var(--bg); color:var(--text); font:13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { height:40px; display:flex; align-items:center; gap:12px; padding:0 12px; border-bottom:1px solid var(--line); white-space:nowrap; overflow:hidden; }
+  .chips { display:flex; gap:6px; margin-left:auto; min-width:0; overflow:hidden; }
+  .chip { display:flex; align-items:baseline; gap:6px; padding:3px 9px; border:1px solid var(--line); border-radius:6px; background:var(--panel); font-variant-numeric:tabular-nums; }
+  .chip .k { color:var(--dim); font-size:11px; }
+  .chip b { font-weight:700; letter-spacing:.02em; }
+  .chip .s { color:var(--muted); font-size:12px; }
+  .btns { display:flex; gap:2px; padding:2px; border:1px solid var(--line); border-radius:6px; }
+  .btns button { background:none; border:0; color:var(--muted); font:inherit; font-size:12px; padding:3px 9px; border-radius:4px; cursor:pointer; min-height:24px; }
+  .btns button:hover { color:#fff; }
+  .btns button.on { background:#1E2230; color:#fff; }
+  header b { color:#fff; font-weight:600; }
+  .clock { font-variant-numeric:tabular-nums; color:#fff; }
+  .tag { color:var(--muted); }
+  .now { color:var(--amber); }
+  .app { height:calc(100% - 40px); display:grid; grid-template-columns:1fr 300px; gap:1px; background:var(--line); }
+  .app.nopanel { grid-template-columns:1fr; } .app.nopanel .side { display:none; }
+  .grid { display:grid; gap:1px; background:var(--line); min-height:0; }
+  .grid.focus { grid-template-columns:7fr 3fr; grid-template-rows:1fr 1fr 1fr; grid-template-areas:"m h1" "m h4" "m d"; }
+  .grid.quad { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:"d h4" "h1 m"; }
+  .grid.one { grid-template-columns:1fr; grid-template-rows:1fr; grid-template-areas:"m"; }
+  .grid.one .cell:not(.main) { display:none; }
+  #k1 { grid-area:d; } #k2 { grid-area:h4; } #k3 { grid-area:h1; } #k4 { grid-area:m; }
+  .cell { position:relative; background:var(--panel); min-height:0; min-width:0; }
+  .cell .label { position:absolute; z-index:2; bottom:34px; left:60px; padding:2px 8px; border-radius:4px; background:rgba(14,17,23,.85); color:var(--muted); font-size:12px; pointer-events:none; }
+  .cell .label b { color:var(--text); }
+  .chart { position:absolute; inset:0; }
+
+  .side { background:var(--panel); display:flex; flex-direction:column; min-height:0; overflow-y:auto; font-size:12px; }
+  .card { padding:10px 12px; border-bottom:1px solid var(--line); }
+  .card h3 { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:600; margin-bottom:6px; display:flex; justify-content:space-between; gap:8px; }
+  details.more { margin-top:6px; }
+  details.more > summary, details.sec > summary { cursor:pointer; color:var(--dim); font-size:11px; list-style:none; user-select:none; }
+  details.more > summary::before, details.sec > summary::before { content:"▸ "; } details[open] > summary::before { content:"▾ "; }
+  details.more > summary:hover, details.sec > summary:hover { color:var(--text); }
+  details.sec { border-bottom:1px solid var(--line); }
+  details.sec > summary { padding:9px 12px; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; font-weight:600; color:var(--muted); display:flex; gap:4px; }
+  details.sec > summary span { margin-left:auto; text-transform:none; letter-spacing:0; font-weight:400; color:var(--dim); }
+  details.sec > .body { padding:0 12px 10px; }
+  .warn { color:var(--amber); font-size:11px; margin-top:6px; }
+  .card h3 span { text-transform:none; letter-spacing:0; font-weight:400; }
+
+  .signal { display:flex; align-items:baseline; gap:4px 10px; flex-wrap:wrap; }
+  .signal .dir { font-size:20px; font-weight:700; letter-spacing:.02em; }
+  .dir.long { color:var(--blue); } .dir.short { color:var(--slate); filter:brightness(1.35); } .dir.wait { color:var(--amber); }
+  .signal .agree { font-size:13px; color:#fff; font-variant-numeric:tabular-nums; }
+  .signal .sub { color:var(--muted); font-size:11px; white-space:nowrap; }
+  .signal .agree { white-space:nowrap; }
+  .bar { height:6px; background:#1E2230; border-radius:3px; margin:8px 0 10px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--blue); border-radius:3px; transition:width .3s ease; }
+  .votes { list-style:none; display:grid; gap:3px; }
+  .votes li { display:flex; justify-content:space-between; gap:8px; font-variant-numeric:tabular-nums; }
+  .votes .k { color:var(--muted); }
+  .up { color:var(--blue); } .down { color:#9AA1AD; }
+
+  .plan { display:grid; grid-template-columns:auto auto 1fr auto; gap:3px 8px; font-variant-numeric:tabular-nums; align-items:baseline; }
+  .rg { text-align:right; font-size:11px; white-space:nowrap; }
+  .rg.in { color:var(--blue); } .rg.edge { color:var(--amber); } .rg.out { color:var(--dim); }
+  .rgnote { color:var(--dim); font-size:11px; margin-top:4px; }
+  .plan .n { color:var(--muted); }
+  .plan .p { color:#fff; font-weight:600; text-align:right; }
+  .plan .r { color:var(--muted); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .how { color:var(--muted); font-size:11.5px; margin-top:6px; }
+  .faded { opacity:.55; }
+  .size { display:flex; align-items:center; gap:5px; margin-top:8px; color:var(--muted); font-size:11.5px; white-space:nowrap; }
+  .size input { width:48px; background:#0E1117; border:1px solid var(--line); color:#fff; border-radius:4px; padding:3px 6px; font:inherit; }
+  .size b { color:#fff; font-weight:600; }
+
+  .levels { list-style:none; display:grid; gap:3px; font-variant-numeric:tabular-nums; }
+  .levels li { display:grid; grid-template-columns:1fr auto 74px; gap:8px; }
+  .levels .st { text-align:right; font-size:12px; color:var(--dim); }
+  .levels .st.untouched { color:var(--amber); }
+
+  #plan-chart { height:260px; }
+  #cal { height:320px; }
+
+  .check { list-style:none; display:grid; gap:6px; }
+  .check label { display:flex; gap:8px; align-items:flex-start; cursor:pointer; }
+  .check input { margin-top:2px; accent-color:var(--blue); }
+  .cleared { margin-top:10px; padding:6px 10px; border-radius:6px; text-align:center; font-weight:600; background:#1E2230; color:var(--muted); }
+  .cleared.ok { background:rgba(91,141,239,.18); color:var(--blue); }
+  .mbar { display:grid; grid-template-columns:repeat(5,1fr); gap:3px; margin:8px 0 6px; }
+  .mbar i { height:6px; border-radius:3px; background:#1E2230; }
+  .mbar i.on { background:var(--blue); } .mbar i.hot { background:var(--amber); }
+  .mbar span { font-size:10px; color:var(--dim); text-align:center; }
+  .note { color:var(--dim); font-size:11px; line-height:1.4; }
+  .err { color:var(--stop); }
+
+  @media (max-width: 1000px) {
+    .app, .app.nopanel { grid-template-columns:1fr; height:auto; }
+    .grid.focus, .grid.quad { grid-template-columns:1fr; grid-template-rows:70vh 45vh 45vh 45vh; grid-template-areas:"m" "h1" "h4" "d"; }
+    .grid.one { grid-template-rows:75vh; }
+    .chips .k, header .tag { display:none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition:none; } }
+  .xhead { padding:8px 12px 2px; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .xhead span { cursor:help; letter-spacing:0; }
+  .xcard { padding-top:7px; padding-bottom:7px; }
+  .xcard .signal { margin-bottom:0; }
+  .xplan { margin-top:6px; } .xplan:empty, .xsize:empty, .xmsg:empty { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <b>Bias Board</b>
+  <span class="clock" id="clock">--:--:--</span><span class="tag">NY</span>
+  <span class="now" id="session"></span>
+  <div class="chips">
+    <span class="chip" title="Opening range: the tested signal"><span class="k">Opening range</span><b id="x-orb" class="dir wait">…</b><span class="s" id="x-orbs"></span></span>
+    <span class="chip" title="Extra tested trades: second opening range trade, weekend gap, Sunday reopen, Asia range"><span class="k">Extra</span><b id="x-ext" class="dir wait">…</b><span class="s" id="x-exts"></span></span>
+    <span class="chip" title="Bias plan: untested" hidden><span class="k">Bias</span><b id="x-bias" class="dir wait">…</b><span class="s" id="x-biass"></span></span>
+    <span class="chip" title="Big move meter: how likely a ~3% move is in the next 4h"><span class="k">Move</span><b id="x-move" class="dir wait">…</b><span class="s" id="x-moves"></span></span>
+  </div>
+  <div class="btns" id="layoutbtns">
+    <button data-l="focus" title="One big chart plus three small">Focus</button>
+    <button data-l="quad" title="Four equal charts">Grid</button>
+    <button data-l="one" title="Only the 15m chart">One</button>
+  </div>
+  <div class="btns"><button id="panelbtn" title="Show or hide the side panel">Panel</button></div>
+</header>
+<div class="app" id="app">
+  <div class="grid focus" id="grid">
+    <div class="cell" id="k1"><div class="label"><b>1D</b> · daily bias</div><div class="chart" id="c1"></div></div>
+    <div class="cell" id="k2"><div class="label"><b>4H</b> · trend</div><div class="chart" id="c2"></div></div>
+    <div class="cell" id="k3"><div class="label"><b>1H</b> · VWAP + levels</div><div class="chart" id="c3"></div></div>
+    <div class="cell main" id="k4"><div class="label"><b>15m</b> · VWAP entry</div><div class="chart" id="c4"></div></div>
+  </div>
+
+  <aside class="side">
+    <div class="card" id="orbcard">
+      <h3>Opening range · tested <span id="orbupd">loading…</span></h3>
+      <div class="signal"><span class="dir wait" id="orbdir">…</span><span class="agree" id="orbsub"></span></div>
+      <div class="how" id="orbmsg"></div>
+      <div class="plan" id="orbplan" style="margin-top:6px"></div>
+      <div class="rgnote" id="orbrgnote"></div>
+      <div class="size" id="orbsize">Risk $<input id="orbrisk" type="number" min="5" step="5" value="40"> →
+        <b id="orbqty">–</b> · <b id="orbnot">–</b> · <b id="orblev">–</b></div>
+      <details class="more" data-k="orbrules"><summary>Rules</summary>
+        <div class="how">Weekdays. Range = 9:30–10:00 New York (8:30–9:00 CT). Signal = first 15m <b>close</b> outside it before noon, with volume 1.5x normal. Stop: other side of the range. Target: 3x. Out by 4 PM. Seven years tested: about +0.16R a trade, about half the trades lose.</div>
+      </details>
+    </div>
+
+    <div class="xhead">Extra tested trades · one at a time with the opening range <span title="Opening range + these four, one trade at a time: passed the 5K faster on all three tests (seen BTC 2019–26, unseen BTC 2016–19, unseen ETH 2019–26). Each one alone is weak.">ⓘ</span></div>
+    <div class="card xcard" id="x2nd">
+      <h3>Second opening range trade <span class="xwhen"></span></h3>
+      <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
+      <div class="how xmsg"></div><div class="plan xplan"></div><div class="size xsize"></div>
+      <details class="more" data-k="x2ndrules"><summary>Rules</summary>
+        <div class="how">Only after today's opening range trade closes (stop or target). The first 15m <b>close</b> outside the SAME range before 1 PM CT, with volume 1.5x normal. Either side. Stop: other side of the range. Target: 3x. Out by 3 PM CT. Alone: +0.10R a trade, weak (score 1.4).</div>
+      </details>
+    </div>
+    <div class="card xcard" id="xgap">
+      <h3>Weekend gap <span class="xwhen"></span></h3>
+      <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
+      <div class="how xmsg"></div><div class="plan xplan"></div><div class="size xsize"></div>
+      <details class="more" data-k="xgaprules"><summary>Rules</summary>
+        <div class="how">Sunday at 5 PM CT, compare BTC's 15m close with Friday's 4 PM CT close. If it's 0.5% or more away, trade in the gap's direction at market. Stop = the gap size. Target = 1x the gap. Out by 8:25 AM CT Monday. Alone: +0.17R a trade (score 3.2), the closest miss of the night.</div>
+      </details>
+    </div>
+    <div class="card xcard" id="xsun">
+      <h3>Sunday reopen range <span class="xwhen"></span></h3>
+      <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
+      <div class="how xmsg"></div><div class="plan xplan"></div><div class="size xsize"></div>
+      <details class="more" data-k="xsunrules"><summary>Rules</summary>
+        <div class="how">Sundays. Range = 5:00–5:15 PM CT. Signal = first 15m <b>close</b> outside it by 8 PM CT, with volume <b>2x</b> normal (if the first break isn't that busy, no trade). Stop: other side. Target: 3x. Out by 2 AM CT Monday. Skip it if the gap trade is still open. Alone: +0.23R a trade, weak (score 1.9), few trades.</div>
+      </details>
+    </div>
+    <div class="card xcard" id="xasia">
+      <h3>Asia range <span class="xwhen"></span></h3>
+      <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
+      <div class="how xmsg"></div><div class="plan xplan"></div><div class="size xsize"></div>
+      <details class="more" data-k="xasiarules"><summary>Rules</summary>
+        <div class="how">Sunday to Thursday evenings. Range = 6:00–6:30 PM CT. Signal = first 15m <b>close</b> outside it by 9 PM CT, with volume <b>2x</b> normal. Stop: other side. Target: 3x. Out by 2 AM CT. Skip it if an earlier trade is still open. Alone: +0.13R a trade, weak (score 1.6).</div>
+      </details>
+    </div>
+
+    <div class="card" id="biascard" hidden>
+      <h3>Bias plan · untested <span id="updated">loading…</span></h3>
+      <div class="signal"><span class="dir wait" id="dir">…</span><span class="agree" id="agree"></span><span class="sub" id="lean"></span></div>
+      <div class="bar"><i id="agreebar" style="width:0"></i></div>
+      <div id="plancard"><div class="plan" id="plan"></div><div class="rgnote" id="rgnote"></div></div>
+      <div class="size">Risk $<input id="risk" type="number" min="5" step="5" value="50"> →
+        <b id="qty">–</b> · <b id="notional">–</b> · <b id="lev">–</b></div>
+      <div class="warn">Lost money in the six-year tests, even at 5 of 5. <span id="plantag" style="color:var(--dim)"></span></div>
+      <details class="more" data-k="votes"><summary>The 5 checks and how to enter</summary>
+        <ul class="votes" id="votes" style="margin-top:6px"></ul>
+        <div class="how" id="how"></div>
+      </details>
+    </div>
+
+    <div class="card" id="metercard">
+      <h3>Big move meter <span id="meterupd">loading 30 days…</span></h3>
+      <div class="signal"><span class="dir wait" id="mlevel">…</span><span class="agree" id="mchance"></span><span class="sub" id="mnorm"></span></div>
+      <div class="mbar" id="mbar"></div>
+      <details class="more" data-k="meter"><summary>How far price may move, and why</summary>
+        <div class="how" id="mswing"></div>
+        <ul class="votes" id="mwhy" style="margin-top:6px"></ul>
+        <div class="how">How likely a ~3% move is in the next 4 hours, never which way. Built from patterns that held in all three test years (Dec 2023 → Dec 2026).</div>
+      </details>
+    </div>
+
+    <details class="sec" data-k="planchart"><summary>Plan chart <span>15m · levels</span></summary><div class="body"><div id="plan-chart"></div></div></details>
+    <details class="sec" data-k="levels"><summary>Liquidity levels <span>New York time</span></summary><div class="body"><ul class="levels" id="levels"></ul></div></details>
+    <details class="sec" data-k="check"><summary>Before you click buy or sell <span id="checkday"></span></summary>
+      <div class="body"><ul class="check" id="check"></ul><div class="cleared" id="cleared">Not cleared yet</div></div></details>
+    <details class="sec" data-k="cal"><summary>News today <span>US</span></summary><div class="body"><div id="cal"></div></div></details>
+    <details class="sec" data-k="about"><summary>About</summary><div class="body note">
+      The Opening range card is the only tested signal on this board (score 4.67 over seven years, +0.17R a trade).
+      Levels come from Coinbase BTC-USD, so they can sit a few dollars from Tradeify's price. Tradeify's day resets 4:45 PM New York.
+      This tests rules on past prices. It isn't advice.</div></details>
+  </aside>
+</div>
+
+<script src="https://s3.tradingview.com/tv.js"></script>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+/* ---------- the four TradingView charts ---------- */
+var COLORS = {
+  "paneProperties.background": "#131722", "paneProperties.backgroundType": "solid",
+  "paneProperties.vertGridProperties.color": "rgba(0,0,0,0)", "paneProperties.horzGridProperties.color": "rgba(0,0,0,0)",
+  "scalesProperties.textColor": "#9598A1",
+  "mainSeriesProperties.candleStyle.upColor": "#5B8DEF", "mainSeriesProperties.candleStyle.downColor": "#6B7280",
+  "mainSeriesProperties.candleStyle.borderUpColor": "#5B8DEF", "mainSeriesProperties.candleStyle.borderDownColor": "#6B7280",
+  "mainSeriesProperties.candleStyle.wickUpColor": "#5B8DEF", "mainSeriesProperties.candleStyle.wickDownColor": "#6B7280"
+};
+function tvChart(id, interval, studies, main) {
+  new TradingView.widget({
+    container_id: id, autosize: true, symbol: "COINBASE:BTCUSD", interval: interval,
+    timezone: "America/New_York", theme: "dark", style: "1", locale: "en",
+    backgroundColor: "#131722", gridColor: "rgba(0,0,0,0)",
+    hide_side_toolbar: !main, details: false, allow_symbol_change: true, save_image: false,
+    studies: studies, overrides: COLORS,
+    studies_overrides: {
+      "volume.volume.color.0": "rgba(107,114,128,0.5)", "volume.volume.color.1": "rgba(91,141,239,0.5)",
+      "moving average exponential.plot.color": "#8A93A6", "vwap.plot.color": "#D4A657", "vwap.vwap.color": "#D4A657"
+    }
+  });
+}
+tvChart("c1", "D",   [{ id: "MAExp@tv-basicstudies", inputs: { length: 21 } }]);
+tvChart("c2", "240", [{ id: "MAExp@tv-basicstudies", inputs: { length: 21 } }]);
+tvChart("c3", "60",  ["VWAP@tv-basicstudies"]);
+tvChart("c4", "15",  ["VWAP@tv-basicstudies"], true);
+
+/* ---------- news calendar (US, medium + high importance), loaded the first time its section opens ---------- */
+(function () {
+  var sec = document.querySelector('details[data-k="cal"]'), done = false;
+  function go() { if (done || !sec.open) return; done = true; setTimeout(loadCal, 0); }
+  sec.addEventListener("toggle", go); window.addEventListener("load", go); setTimeout(go, 50);
+})();
+function loadCal() {
+  var box = document.getElementById("cal");
+  box.className = "tradingview-widget-container";
+  var inner = document.createElement("div"); inner.className = "tradingview-widget-container__widget"; box.appendChild(inner);
+  var s = document.createElement("script");
+  s.src = "https://s3.tradingview.com/external-embedding/embed-widget-events.js"; s.async = true;
+  s.textContent = JSON.stringify({ colorTheme: "dark", isTransparent: true, width: "100%", height: 320, locale: "en", importanceFilter: "0,1", countryFilter: "us" });
+  box.appendChild(s);
+}
+
+/* ---------- time helpers (New York) ---------- */
+var NYF = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+function nyParts(ms) {
+  var p = {}; NYF.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+  return { y: +p.year, m: +p.month, d: +p.day, h: (+p.hour) % 24, mi: +p.minute };
+}
+function nyToUtc(y, m, d, h) {               // New York wall time -> UTC ms
+  var guess = Date.UTC(y, m - 1, d, h);
+  var p = nyParts(guess);
+  var off = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi) - guess;
+  return guess - off;
+}
+function nyDay(p, add) { var q = new Date(Date.UTC(p.y, p.m - 1, p.d + add)); return [q.getUTCFullYear(), q.getUTCMonth() + 1, q.getUTCDate()]; }
+function nyOffsetSec() { var now = Date.now(), p = nyParts(now); return Math.round((Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi) - Math.floor(now / 60000) * 60000) / 1000); }
+function fmt(n) { return n == null || isNaN(n) ? "–" : "$" + Math.round(n).toLocaleString("en-US"); }
+
+/* ---------- data ---------- */
+var API = "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=";
+function candles(g) {
+  return fetch(API + g).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (d) { return d.map(function (c) { return { t: c[0], l: c[1], h: c[2], o: c[3], c: c[4], v: c[5] }; }).sort(function (a, b) { return a.t - b.t; }); });
+}
+function ema(vals, n) {
+  var k = 2 / (n + 1), out = [], prev = null;
+  for (var i = 0; i < vals.length; i++) {
+    if (i < n - 1) { out.push(null); continue; }
+    if (i === n - 1) { var s = 0; for (var j = 0; j < n; j++) s += vals[j]; prev = s / n; }
+    else prev = vals[i] * k + prev * (1 - k);
+    out.push(prev);
+  }
+  return out;
+}
+function to4h(h1) {
+  var groups = {}, order = [];
+  h1.forEach(function (c) { var b = Math.floor(c.t / 14400) * 14400; if (!groups[b]) { groups[b] = []; order.push(b); } groups[b].push(c); });
+  return order.filter(function (b, i) { return i > 0 || groups[b].length === 4; }).map(function (b) {
+    var g = groups[b];
+    return { t: b, o: g[0].o, c: g[g.length - 1].c, h: Math.max.apply(null, g.map(function (x) { return x.h; })), l: Math.min.apply(null, g.map(function (x) { return x.l; })) };
+  });
+}
+function atr(cs, n) {
+  var trs = [];
+  for (var i = 1; i < cs.length; i++) { var c = cs[i], pc = cs[i - 1].c; trs.push(Math.max(c.h - c.l, Math.abs(c.h - pc), Math.abs(c.l - pc))); }
+  var last = trs.slice(-n); return last.reduce(function (a, b) { return a + b; }, 0) / last.length;
+}
+function vwapSeries(cs) {                      // session VWAP, resets 00:00 UTC (same as TradingView on crypto)
+  var out = [], day = null, pv = 0, vv = 0;
+  cs.forEach(function (c) {
+    var d = Math.floor(c.t / 86400);
+    if (d !== day) { day = d; pv = 0; vv = 0; }
+    var tp = (c.h + c.l + c.c) / 3; pv += tp * c.v; vv += c.v;
+    out.push({ t: c.t, v: vv ? pv / vv : c.c });
+  });
+  return out;
+}
+function rangeHL(cs, startMs, endMs) {
+  var inside = cs.filter(function (c) { return c.t * 1000 >= startMs && c.t * 1000 < endMs; });
+  if (!inside.length) return null;
+  return { h: Math.max.apply(null, inside.map(function (c) { return c.h; })), l: Math.min.apply(null, inside.map(function (c) { return c.l; })) };
+}
+
+/* ---------- plan chart ---------- */
+var LC = LightweightCharts, planChart, candleSeries, vwapLine, priceLines = [];
+function initPlanChart() {
+  var el = document.getElementById("plan-chart");
+  planChart = LC.createChart(el, {
+    autoSize: true,
+    layout: { background: { type: "solid", color: "#131722" }, textColor: "#9598A1", fontSize: 11 },
+    grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+    rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
+    crosshair: { mode: 0 }
+  });
+  candleSeries = planChart.addCandlestickSeries({ upColor: "#5B8DEF", downColor: "#6B7280", borderUpColor: "#5B8DEF", borderDownColor: "#6B7280", wickUpColor: "#5B8DEF", wickDownColor: "#6B7280", priceLineVisible: false });
+  vwapLine = planChart.addLineSeries({ color: "#D4A657", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+}
+function drawPlanChart(m15, vw, lines) {
+  var off = nyOffsetSec();
+  candleSeries.setData(m15.map(function (c) { return { time: c.t + off, open: c.o, high: c.h, low: c.l, close: c.c }; }));
+  vwapLine.setData(vw.map(function (x) { return { time: x.t + off, value: x.v }; }));
+  priceLines.forEach(function (pl) { candleSeries.removePriceLine(pl); }); priceLines = [];
+  lines.forEach(function (L) {
+    if (L.price == null || isNaN(L.price)) return;
+    priceLines.push(candleSeries.createPriceLine({ price: L.price, color: L.color, lineWidth: L.w || 1, lineStyle: L.style == null ? 2 : L.style, axisLabelVisible: true, title: L.title }));
+  });
+  var n = m15.length; planChart.timeScale().setVisibleLogicalRange({ from: n - 110, to: n + 4 });
+}
+
+/* ---------- the rules ---------- */
+var last = null;
+function build(d1, h1, m15) {
+  var price = m15[m15.length - 1].c;
+  var e1d = ema(d1.map(function (c) { return c.c; }), 21), ema1D = e1d[e1d.length - 1];
+  var h4 = to4h(h1), e4 = ema(h4.map(function (c) { return c.c; }), 21), ema4H = e4[e4.length - 1], ema4Hprev = e4[e4.length - 5];
+  var e1h = ema(h1.map(function (c) { return c.c; }), 21), ema1H = e1h[e1h.length - 1];
+  var vws = vwapSeries(m15), vwap = vws[vws.length - 1].v;
+  var a15 = atr(m15, 14);
+
+  var votes = [
+    { k: "1D vs EMA 21", v: price > ema1D ? 1 : -1, x: fmt(ema1D) },
+    { k: "4H vs EMA 21", v: price > ema4H ? 1 : -1, x: fmt(ema4H) },
+    { k: "4H EMA 21 slope", v: ema4H > ema4Hprev ? 1 : -1, x: ema4H > ema4Hprev ? "rising" : "falling" },
+    { k: "1H vs EMA 21", v: price > ema1H ? 1 : -1, x: fmt(ema1H) },
+    { k: "Price vs VWAP", v: price > vwap ? 1 : -1, x: fmt(vwap) }
+  ];
+  var score = votes.reduce(function (a, b) { return a + b.v; }, 0);
+  var ups = votes.filter(function (v) { return v.v > 0; }).length, downs = 5 - ups;
+  var lean = ups >= downs ? 1 : -1, agreeN = Math.max(ups, downs);
+  var dir = score >= 3 ? 1 : score <= -3 ? -1 : 0;
+
+  // liquidity levels (New York sessions + prior UTC day)
+  var now = Date.now(), p = nyParts(now), today = nyDay(p, 0), yest = nyDay(p, -1), tmrw = nyDay(p, 1);
+  var asiaWin = p.h >= 19 ? [nyToUtc(today[0], today[1], today[2], 19), nyToUtc(tmrw[0], tmrw[1], tmrw[2], 3)]
+                          : [nyToUtc(yest[0], yest[1], yest[2], 19), nyToUtc(today[0], today[1], today[2], 3)];
+  var lonWin = p.h >= 3 ? [nyToUtc(today[0], today[1], today[2], 3), nyToUtc(today[0], today[1], today[2], 8)]
+                        : [nyToUtc(yest[0], yest[1], yest[2], 3), nyToUtc(yest[0], yest[1], yest[2], 8)];
+  var nyWin = [nyToUtc(today[0], today[1], today[2], 8), nyToUtc(today[0], today[1], today[2], 17)];
+  var levels = [];
+  function addSession(name, win) {
+    var r = rangeHL(m15, win[0], win[1]); if (!r) return;
+    var forming = now < win[1];
+    var after = m15.filter(function (c) { return c.t * 1000 >= win[1]; });
+    var hiSwept = after.some(function (c) { return c.h > r.h; }), loSwept = after.some(function (c) { return c.l < r.l; });
+    levels.push({ name: name + " high", price: r.h, side: "high", st: forming ? "forming" : hiSwept ? "swept" : "untouched" });
+    levels.push({ name: name + " low", price: r.l, side: "low", st: forming ? "forming" : loSwept ? "swept" : "untouched" });
+  }
+  addSession("Asia", asiaWin); addSession("London", lonWin);
+  if (now >= nyWin[0]) addSession("New York", nyWin);
+  var pd = d1[d1.length - 2], td = d1[d1.length - 1];
+  levels.push({ name: "Prior day high", price: pd.h, side: "high", st: td.h > pd.h ? "swept" : "untouched" });
+  levels.push({ name: "Prior day low", price: pd.l, side: "low", st: td.l < pd.l ? "swept" : "untouched" });
+
+  // plan for the direction (or the lean, shown faded, when it's a wait)
+  var side = dir || lean;
+  var pool = [{ name: "VWAP", price: vwap, kind: "dyn" }, { name: "4H EMA 21", price: ema4H, kind: "dyn" }, { name: "1H EMA 21", price: ema1H, kind: "dyn" }]
+    .concat(levels.filter(function (L) { return L.st === "untouched" && L.side === (side > 0 ? "low" : "high"); }).map(function (L) { return { name: L.name, price: L.price, kind: "liq" }; }));
+  var maxDist = price * 0.025;
+  var cands = pool.filter(function (L) { return side > 0 ? (L.price < price && price - L.price <= maxDist) : (L.price > price && L.price - price <= maxDist); })
+    .sort(function (a, b) { return Math.abs(price - a.price) - Math.abs(price - b.price); });
+  var entryL = cands[0] || { name: "current price", price: price, kind: "mkt" };
+  var entry = entryL.price;
+  var buffer = Math.max(a15, price * 0.002);
+  var stop = side > 0 ? entry - buffer : entry + buffer;
+  var R = Math.abs(entry - stop);
+  var targets = levels.filter(function (L) { return L.st !== "swept" && L.side === (side > 0 ? "high" : "low") && (side > 0 ? L.price > entry + R : L.price < entry - R); })
+    .sort(function (a, b) { return side > 0 ? a.price - b.price : b.price - a.price; });
+  var tp1 = targets[0] ? targets[0].price : entry + side * 2 * R, tp1n = targets[0] ? targets[0].name : "2R";
+  var tp2 = targets[1] ? targets[1].price : entry + side * 3 * R, tp2n = targets[1] ? targets[1].name : "3R";
+  if (side > 0 ? tp2 <= tp1 : tp2 >= tp1) { tp2 = tp1 + side * R; tp2n = "TP1 + 1R"; }
+
+  last = { price: price, dir: dir, lean: lean, side: side, agreeN: agreeN, votes: votes, ema1D: ema1D, ema4H: ema4H, ema1H: ema1H, vwap: vwap, atr: a15,
+           entry: entry, entryL: entryL, stop: stop, R: R, tp1: tp1, tp1n: tp1n, tp2: tp2, tp2n: tp2n, levels: levels };
+  render(m15, vws);
+}
+
+function render(m15, vws) {
+  var L = last, word = L.side > 0 ? "BULLISH" : "BEARISH";
+  var dirEl = document.getElementById("dir");
+  dirEl.textContent = L.dir ? word : "WAIT";
+  dirEl.className = "dir " + (L.dir > 0 ? "long" : L.dir < 0 ? "short" : "wait");
+  document.getElementById("agree").textContent = L.agreeN + " of 5 agree · " + (L.agreeN * 20) + "%";
+  document.getElementById("lean").textContent = L.dir ? "" : "leaning " + word.toLowerCase();
+  document.getElementById("agreebar").style.width = (L.agreeN * 20) + "%";
+  document.getElementById("votes").innerHTML = L.votes.map(function (v) {
+    return '<li><span class="k">' + v.k + '</span><span class="' + (v.v > 0 ? "up" : "down") + '">' + (v.v > 0 ? "▲ bullish" : "▼ bearish") + " · " + v.x + "</span></li>";
+  }).join("");
+
+  var rr1 = Math.abs(L.tp1 - L.entry) / L.R, rr2 = Math.abs(L.tp2 - L.entry) / L.R;
+  document.getElementById("plancard").classList.toggle("faded", !L.dir);
+  document.getElementById("plantag").textContent = L.dir ? word.toLowerCase() + " plan" : "only if it turns 4/5 " + word.toLowerCase();
+  document.getElementById("plan").innerHTML =
+    '<span class="n">Entry</span><span class="p">' + fmt(L.entry) + '</span><span class="r">' + L.entryL.name + '</span><span></span>' +
+    '<span class="n">Stop</span><span class="p">' + fmt(L.stop) + '</span><span class="r">' + fmt(L.R) + ' risk</span>' + rgCell(L.stop) +
+    '<span class="n">TP1</span><span class="p">' + fmt(L.tp1) + '</span><span class="r" title="' + L.tp1n + '">' + rr1.toFixed(1) + "R · " + L.tp1n + '</span>' + rgCell(L.tp1) +
+    '<span class="n">TP2</span><span class="p">' + fmt(L.tp2) + '</span><span class="r" title="' + L.tp2n + '">' + rr2.toFixed(1) + "R · " + L.tp2n + '</span>' + rgCell(L.tp2);
+  document.getElementById("rgnote").innerHTML = rgNote();
+  var how = L.entryL.kind === "liq"
+    ? "Wait for price to sweep the " + L.entryL.name + " (wick through it), then close back " + (L.side > 0 ? "above" : "below") + " it on the 5m or 15m. Enter at the level, stop past the wick."
+    : L.entryL.kind === "dyn"
+      ? "Wait for a pullback into " + L.entryL.name + " and a candle that holds it, then enter. Don't chase if it runs without you."
+      : "No level within 2.5%. Don't chase: wait for price to come back to VWAP or a liquidity level.";
+  document.getElementById("how").textContent = how + " Stop = 1× the 15m average range (" + fmt(L.atr) + ") past the entry.";
+  sizeUpdate();
+
+  document.getElementById("levels").innerHTML = L.levels.slice().sort(function (a, b) { return b.price - a.price; }).map(function (x) {
+    return "<li><span>" + x.name + "</span><span>" + fmt(x.price) + '</span><span class="st ' + x.st + '">' + x.st + "</span></li>";
+  }).join("") + '<li><span class="k" style="color:var(--amber)">VWAP</span><span>' + fmt(L.vwap) + '</span><span class="st">today</span></li>';
+
+  lastChart = { m15: m15, vws: vws };
+  var lines = orbLines().concat(L.levels.filter(function (x) { return x.st !== "swept"; }).map(function (x) { return { price: x.price, color: "#5C6370", title: x.name.replace(" high", " H").replace(" low", " L").replace("Prior day", "PD"), style: 3 }; }));
+  drawPlanChart(m15, vws, lines);
+  document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  updateCleared();
+}
+
+function sizeUpdate() {
+  if (!last) return;
+  var risk = Math.max(0, +document.getElementById("risk").value || 0);
+  var qty = risk / last.R, notional = qty * last.entry, lev = notional / 5000;
+  document.getElementById("qty").textContent = qty.toFixed(4) + " BTC";
+  document.getElementById("notional").textContent = fmt(notional);
+  document.getElementById("lev").textContent = lev.toFixed(1) + "x" + (lev > 10 ? " (over 10x max: lower the risk)" : "");
+}
+document.getElementById("risk").addEventListener("input", function () { sizeUpdate(); updateCleared(); });
+
+/* ---------- accountability checklist (resets each New York day) ---------- */
+var ITEMS = [
+  "Checked the news below: no red US event in the next 60 minutes",
+  "The Opening range card shows a fresh BULLISH or BEARISH signal (9:00–11:00 CT)",
+  "Entering right after the signal candle closes, not chasing later",
+  "Stop (other side of the range) and 3R target are set in Tradeify before I enter",
+  "Risk is $50 or less, so one loss can't hit the $150 daily limit"
+];
+function dayKey() { var p = nyParts(Date.now()); return "bb-check-" + p.y + "-" + p.m + "-" + p.d; }
+function loadChecks() { try { return JSON.parse(localStorage.getItem(dayKey())) || []; } catch (e) { return []; } }
+function saveChecks(a) { try { localStorage.setItem(dayKey(), JSON.stringify(a)); } catch (e) {} }
+function renderChecks() {
+  var done = loadChecks();
+  document.getElementById("check").innerHTML = ITEMS.map(function (t, i) {
+    return '<li><label><input type="checkbox" data-i="' + i + '"' + (done[i] ? " checked" : "") + "><span>" + t + "</span></label></li>";
+  }).join("");
+  var p = nyParts(Date.now()); document.getElementById("checkday").textContent = "resets daily";
+  Array.prototype.forEach.call(document.querySelectorAll("#check input"), function (cb) {
+    cb.addEventListener("change", function () { var a = loadChecks(); a[+cb.dataset.i] = cb.checked; saveChecks(a); updateCleared(); });
+  });
+  updateCleared();
+}
+function updateCleared() {
+  var boxes = document.querySelectorAll("#check input"), all = boxes.length && Array.prototype.every.call(boxes, function (b) { return b.checked; });
+  var el = document.getElementById("cleared"), risk = +document.getElementById("orbrisk").value || 0, o = orbLast;
+  if (!o || o.result) { el.textContent = "No open opening range signal right now"; el.className = "cleared"; return; }
+  if (risk > 50) { el.textContent = "Risk is over $50: lower it first"; el.className = "cleared"; return; }
+  el.textContent = all ? "Cleared to take the " + (o.side > 0 ? "bullish" : "bearish") + " opening range trade" : "Tick every box first";
+  el.className = "cleared" + (all ? " ok" : "");
+}
+
+/* ---------- Big Move Meter (same scoring as meter.py) ---------- */
+var METER_CAL = /*METER_CAL*/{"base":2.0,"levels":[{"level":"Low","n":23026,"share":32.9,"big":0.42,"lift":0.21,"pumps":28,"dumps":69,"avg_fwd":0.001,"swing_med":0.54,"swing_p75":0.85,"reach1":18.2,"reach2":3.3,"both1":0.2},{"level":"Normal","n":31359,"share":44.8,"big":1.38,"lift":0.69,"pumps":254,"dumps":178,"avg_fwd":-0.013,"swing_med":0.84,"swing_p75":1.28,"reach1":38.5,"reach2":9.2,"both1":1.5},{"level":"Raised","n":9079,"share":13.0,"big":3.91,"lift":1.95,"pumps":181,"dumps":174,"avg_fwd":-0.046,"swing_med":1.13,"swing_p75":1.75,"reach1":58.5,"reach2":19.3,"both1":4.9},{"level":"High","n":4383,"share":6.3,"big":6.23,"lift":3.11,"pumps":123,"dumps":150,"avg_fwd":-0.038,"swing_med":1.33,"swing_p75":2.15,"reach1":68.6,"reach2":28.2,"both1":7.3},{"level":"Very high","n":2218,"share":3.2,"big":11.09,"lift":5.54,"pumps":114,"dumps":132,"avg_fwd":0.052,"swing_med":1.9,"swing_p75":3.01,"reach1":85.5,"reach2":47.2,"both1":21.7}],"levels_def":[[-99,-2,"Low"],[-1,1,"Normal"],[2,3,"Raised"],[4,5,"High"],[6,99,"Very high"]],"per_point":{"-6":{"n":5979,"big":0.17},"-5":{"n":2382,"big":0.17},"-4":{"n":2936,"big":0.37},"-3":{"n":4700,"big":0.72},"-2":{"n":7029,"big":0.54},"-1":{"n":11734,"big":0.95},"0":{"n":11109,"big":1.26},"1":{"n":8516,"big":2.13},"2":{"n":5975,"big":3.8},"3":{"n":3104,"big":4.12},"4":{"n":2533,"big":5.45},"5":{"n":1850,"big":7.3},"6":{"n":1070,"big":6.92},"7":{"n":635,"big":9.29},"8":{"n":513,"big":22.03}}}/*END_CAL*/;
+var hist15 = [], histReady = false;
+function cbJSON(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); }
+function mergeHist(cs) {
+  var m = {}; hist15.concat(cs).forEach(function (c) { m[c.t] = c; });
+  var now = Date.now() / 1000;
+  hist15 = Object.keys(m).map(function (k) { return m[k]; }).filter(function (c) { return c.t + 900 <= now; }).sort(function (a, b) { return a.t - b.t; });
+  if (hist15.length > 3100) hist15 = hist15.slice(-3100);
+}
+function loadHistory() {
+  var end = Math.floor(Date.now() / 900000) * 900, steps = [], i;
+  for (i = 0; i < 10; i++) steps.push([end - (i + 1) * 299 * 900, end - i * 299 * 900]);
+  return steps.reduce(function (p, ch, k) {
+    return p.then(function (acc) {
+      return new Promise(function (res) { setTimeout(res, k ? 160 : 0); }).then(function () {
+        return cbJSON(API + "900&start=" + new Date(ch[0] * 1000).toISOString() + "&end=" + new Date(ch[1] * 1000).toISOString());
+      }).then(function (d) { return acc.concat(d); });
+    });
+  }, Promise.resolve([])).then(function (all) {
+    mergeHist(all.map(function (c) { return { t: c[0], l: c[1], h: c[2], o: c[3], c: c[4], v: c[5] }; }));
+    histReady = true;
+  });
+}
+function rankLast(vals, win) {
+  var w = vals.slice(Math.max(0, vals.length - win - 1)), v = w[w.length - 1];
+  if (w.length < win / 3) return null;
+  return w.filter(function (x) { return x < v; }).length / w.length;
+}
+function meterScore() {
+  var b = hist15, n = b.length; if (n < 1100) return null;
+  var C = b.map(function (x) { return x.c; }), tr = [b[0].h - b[0].l], i, j;
+  for (i = 1; i < n; i++) tr.push(Math.max(b[i].h - b[i].l, Math.abs(b[i].h - b[i - 1].c), Math.abs(b[i].l - b[i - 1].c)));
+  var atrp = [], rng = [], bbw = [];
+  for (i = 0; i < n; i++) {
+    var a0 = Math.max(0, i - 13), s = 0; for (j = a0; j <= i; j++) s += tr[j]; atrp.push(s / (i - a0 + 1) / C[i]);
+    var r0 = Math.max(0, i - 95), hi = -1e18, lo = 1e18; for (j = r0; j <= i; j++) { if (b[j].h > hi) hi = b[j].h; if (b[j].l < lo) lo = b[j].l; } rng.push((hi - lo) / C[i]);
+    var w0 = Math.max(0, i - 19), m = 0, q = 0, k = i - w0 + 1; for (j = w0; j <= i; j++) m += C[j]; m /= k; for (j = w0; j <= i; j++) q += (C[j] - m) * (C[j] - m);
+    bbw.push(4 * Math.sqrt(q / k) / m);
+  }
+  var x = { ret24: (C[n - 1] - C[n - 97]) / C[n - 97] * 100, atr: rankLast(atrp, 2880), rng: rankLast(rng, 2880), bb: rankLast(bbw, 2880) };
+  if (x.atr == null || x.rng == null || x.bb == null) return null;
+  var p = nyParts((b[n - 1].t + 900) * 1000), h = p.h + p.mi / 60;
+  var wd = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7, sc = 0, why = [];
+  function add(v, text) { if (v) { sc += v; why.push({ v: v, k: text }); } }
+  var r = x.ret24;
+  add(r <= -5 ? 3 : r <= -2 ? 1 : r >= 5 ? 1 : 0, "Last 24h " + (r >= 0 ? "+" : "") + r.toFixed(1) + "%");
+  add(x.rng >= 0.9 ? 2 : x.rng >= 0.7 ? 1 : x.rng < 0.1 ? -2 : x.rng < 0.3 ? -1 : 0, "24h range busier than " + Math.round(x.rng * 100) + "% of last 30 days");
+  add(x.atr >= 0.9 ? 2 : x.atr < 0.1 ? -2 : x.atr < 0.3 ? -1 : 0, "15m candles bigger than " + Math.round(x.atr * 100) + "% of last 30 days");
+  add(x.bb < 0.1 ? -2 : x.bb >= 0.9 ? 1 : 0, x.bb < 0.1 ? "Bollinger squeeze (tightest 10%)" : "Bollinger bands very wide");
+  if (wd < 5 && h >= 8 && h < 10) add(2, "8–10 AM New York (US data)");
+  else if (wd < 5 && ((h >= 6 && h < 8) || (h >= 10 && h < 11))) add(1, "6–11 AM New York");
+  else if (h >= 20 || h < 6) add(-1, "Overnight (8 PM–6 AM New York)");
+  if (wd === 5) add(-2, "Saturday");
+  return { score: sc, why: why, price: C[n - 1], at: b[n - 1].t + 900 };
+}
+function meterLevel(sc) { var L = METER_CAL.levels_def; for (var i = 0; i < L.length; i++) if (sc >= L[i][0] && sc <= L[i][1]) return i; return 0; }
+function renderMeter() {
+  var m = histReady && meterScore(); if (!m) return;
+  var li = meterLevel(m.score), lv = METER_CAL.levels[li], pt = METER_CAL.per_point[String(Math.max(-6, Math.min(8, m.score)))] || lv;
+  var el = document.getElementById("mlevel");
+  el.textContent = lv.level.toUpperCase(); el.className = "dir " + (li >= 3 ? "wait" : li >= 2 ? "long" : "short");
+  document.getElementById("mchance").textContent = pt.big.toFixed(1) + "% chance";
+  document.getElementById("mnorm").textContent = "normal " + METER_CAL.base.toFixed(1) + "% · score " + (m.score > 0 ? "+" : "") + m.score;
+  document.getElementById("mbar").innerHTML = METER_CAL.levels.map(function (L, i) { return '<i class="' + (i === li ? (i >= 3 ? "hot" : "on") : "") + '"></i>'; }).join("") +
+    METER_CAL.levels.map(function (L) { return "<span>" + L.level + "</span>"; }).join("");
+  var med = lv.swing_med / 100 * m.price, p75 = lv.swing_p75 / 100 * m.price;
+  meterSwing = { med: med, p75: p75, level: lv.level };
+  document.getElementById("mswing").innerHTML = "Next 4h, the farthest price usually goes from here: <b style='color:#fff'>±" + lv.swing_med.toFixed(1) + "% ≈ " + fmt(med) +
+    "</b> (1 in 4 times ≥ " + fmt(p75) + "). Reaches 1% away: " + Math.round(lv.reach1) + "% of the time.";
+  document.getElementById("mwhy").innerHTML = m.why.length ? m.why.map(function (w) {
+    return '<li><span class="k">' + w.k + '</span><span class="' + (w.v > 0 ? "up" : "down") + '">' + (w.v > 0 ? "+" : "") + w.v + "</span></li>"; }).join("")
+    : '<li><span class="k">Nothing unusual right now</span><span>0</span></li>';
+  document.getElementById("meterupd").textContent = "as of " + new Date(m.at * 1000).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  tagRanges();
+  try { localStorage.setItem("bb.meter", JSON.stringify({ t: Date.now(), at: m.at, score: m.score, level: lv.level, chance: pt.big })); } catch (e) {}
+}
+
+
+/* ---------- opening range breakout (the tested signal; same rules as orb_stress.py "busy") ---------- */
+var orbLast = null, orbNow = null, livePrice = null, meterSwing = null, lastChart = null;
+/* plan chart lines: today's opening range, plus entry / stop / target once it signals */
+function orbLines() {
+  var o = orbNow; if (!o || o.hi == null) return [];
+  var a = [{ price: o.hi, color: "#5B8DEF", title: "Range H", style: 0 }, { price: o.lo, color: "#5B8DEF", title: "Range L", style: 0 }];
+  if (o.state === "signal") a.push({ price: o.entry, color: "#D1D4DC", title: "entry", style: 0 }, { price: o.stop, color: "#C07A86", title: "stop", style: 0 }, { price: o.tp, color: "#7FB7A4", title: "target", style: 0 });
+  return a;
+}
+/* Is a level inside the Big Move Meter's next-4h range, measured from the live price? */
+function rgCell(price) { return '<span class="rg" data-p="' + price + '"></span>'; }
+function rgNote() { return "…"; }
+function tagRanges() {
+  var px = livePrice || (last && last.price), S = meterSwing;
+  document.querySelectorAll(".rg").forEach(function (el) {
+    var p = +el.dataset.p; if (!S || !px || !isFinite(p)) { el.textContent = ""; return; }
+    var d = Math.abs(p - px), k = d <= S.med ? "in" : d <= S.p75 ? "edge" : "out";
+    el.className = "rg " + k; el.title = fmt(d) + " from now";
+    el.textContent = fmt(d) + " · " + (k === "in" ? "in range" : k === "edge" ? "1 in 4" : "outside");
+  });
+  document.querySelectorAll("#rgnote, #orbrgnote").forEach(function (n) {
+    n.textContent = S && px && n.innerHTML ? "Range = Big Move Meter (" + S.level + "), next 4h from " + fmt(px) + ": typical ±" + fmt(S.med) + ", 1 in 4 ±" + fmt(S.p75) + ". Says how far, never which way." : n.textContent;
+  });
+}
+function orbDay(y, m, d) {
+  var t930 = nyToUtc(y, m, d, 9) / 1000 + 1800, t10 = t930 + 1800, tNoon = t930 + 9000, t16 = t930 + 23400;
+  var wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7, now = Date.now() / 1000;
+  var o = { y: y, m: m, d: d, t930: t930, t10: t10, tNoon: tNoon, t16: t16, wd: wd };
+  if (wd >= 5) { o.state = "weekend"; return o; }
+  if (now < t930) { o.state = "before"; return o; }
+  var idx = {}; hist15.forEach(function (c, i) { idx[c.t] = i; });
+  var a = idx[t930], b = idx[t930 + 900];
+  if (a == null || b == null) { o.state = now < t10 ? "forming" : "nodata"; return o; }
+  o.hi = Math.max(hist15[a].h, hist15[b].h); o.lo = Math.min(hist15[a].l, hist15[b].l);
+  for (var t = t10; t < tNoon; t += 900) {
+    var i = idx[t]; if (i == null) break;
+    var c = hist15[i];
+    if (c.c > o.hi || c.c < o.lo) {
+      var s = c.c > o.hi ? 1 : -1, prev = hist15.slice(Math.max(0, i - 96), i), avg = prev.reduce(function (x, z) { return x + z.v; }, 0) / Math.max(1, prev.length);
+      o.side = s; o.breakT = t; o.rvol = avg ? c.v / avg : 0; o.entry = c.c;
+      if (o.rvol < 1.5) { o.state = "novol"; return o; }
+      o.state = "signal"; o.stop = s > 0 ? o.lo : o.hi; o.R = Math.abs(o.entry - o.stop); o.tp = o.entry + s * 3 * o.R;
+      // what happened since (15m candles, so about)
+      o.result = null;
+      for (var k = i + 1; k < hist15.length && hist15[k].t < t16; k++) {
+        var x = hist15[k], hitS = s > 0 ? x.l <= o.stop : x.h >= o.stop, hitT = s > 0 ? x.h >= o.tp : x.l <= o.tp;
+        if (hitS) { o.result = "stop"; o.exitK = k; break; } if (hitT) { o.result = "target"; o.exitK = k; break; }
+      }
+      if (!o.result && now >= t16) o.result = "time";
+      if (o.result === "time" && idx[t16 - 900] != null) o.exit = hist15[idx[t16 - 900]].c;
+      if (o.result === "stop") o.exit = o.stop; if (o.result === "target") o.exit = o.tp;
+      if (o.exit != null) o.r = (o.exit - o.entry) * s / o.R;
+      return o;
+    }
+  }
+  o.state = idx[tNoon - 900] != null || now >= tNoon + 900 ? "nobreak" : "watching";
+  return o;
+}
+function renderOrb() {
+  if (hist15.length < 100) return;
+  var p = nyParts(Date.now()), o = orbDay(p.y, p.m, p.d), dir = document.getElementById("orbdir"), sub = document.getElementById("orbsub"),
+      msg = document.getElementById("orbmsg"), plan = document.getElementById("orbplan"), sz = document.getElementById("orbsize");
+  var ct = function (t) { return new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT"; };
+  orbLast = o.state === "signal" ? o : null; orbNow = o; plan.innerHTML = ""; sz.style.display = "none";
+  var word = o.side > 0 ? "BULLISH" : "BEARISH", title = "Bias Board";
+  if (o.state === "weekend") { dir.textContent = "OFF"; dir.className = "dir wait"; sub.textContent = "weekend"; msg.textContent = "No trades Saturday or Sunday. Next range forms Monday 8:30–9:00 CT."; }
+  else if (o.state === "before") { dir.textContent = "WAIT"; dir.className = "dir wait"; sub.textContent = "range forms at " + ct(o.t930); msg.textContent = "Nothing to do yet. The range is the high and low from " + ct(o.t930) + " to " + ct(o.t10) + "."; }
+  else if (o.state === "forming" || o.state === "nodata") { dir.textContent = "WAIT"; dir.className = "dir wait"; sub.textContent = "range forming"; msg.textContent = "Marking the high and low until " + ct(o.t10) + ". Don't trade inside it."; }
+  else if (o.state === "watching") {
+    dir.textContent = "WATCH"; dir.className = "dir wait"; sub.textContent = "until " + ct(o.tNoon);
+    msg.innerHTML = "No signal yet. It triggers only if a 15m candle <b>closes</b> above <b style='color:#fff'>" + fmt(o.hi) + "</b> (long) or below <b style='color:#fff'>" + fmt(o.lo) + "</b> (short), with volume 1.5x normal. A wick through doesn't count.";
+    plan.innerHTML = '<span class="n">Range high</span><span class="p">' + fmt(o.hi) + '</span><span class="r">long above</span><span class="n">Range low</span><span class="p">' + fmt(o.lo) + '</span><span class="r">short below</span>';
+  }
+  else if (o.state === "novol") { dir.textContent = "NO TRADE"; dir.className = "dir wait"; sub.textContent = "today"; msg.textContent = "Price closed " + (o.side > 0 ? "above" : "below") + " the range at " + ct(o.breakT + 900) + ", but volume was only " + o.rvol.toFixed(1) + "x normal (needs 1.5x). Skip the day: no second try."; }
+  else if (o.state === "nobreak") { dir.textContent = "NO TRADE"; dir.className = "dir wait"; sub.textContent = "today"; msg.textContent = "No 15m close outside " + fmt(o.lo) + "–" + fmt(o.hi) + " by noon New York. Done for the day."; }
+  else if (o.state === "signal") {
+    var open = !o.result;
+    dir.textContent = word; dir.className = "dir " + (o.side > 0 ? "long" : "short");
+    sub.textContent = open ? "signal at " + ct(o.breakT + 900) + " · volume " + o.rvol.toFixed(1) + "x" : (o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed at 4 PM");
+    if (!open && o.r != null) sub.textContent += " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R";
+    msg.innerHTML = open ? "Enter at market now if you're taking it. Set the stop and target in Tradeify before anything else. If neither hits, close at <b style='color:#fff'>" + ct(o.t16) + "</b>." : "Today's trade is done. One trade a day: no new entries.";
+    plan.innerHTML = '<span class="n">Entry</span><span class="p">' + fmt(o.entry) + '</span><span class="r">break close</span><span></span>' +
+      '<span class="n">Stop</span><span class="p">' + fmt(o.stop) + '</span><span class="r">' + fmt(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%</span>" + (open ? rgCell(o.stop) : "<span></span>") +
+      '<span class="n">Target</span><span class="p">' + fmt(o.tp) + '</span><span class="r">3R</span>' + (open ? rgCell(o.tp) : "<span></span>") +
+      (livePrice && open ? '<span class="n">Now</span><span class="p">' + fmt(livePrice) + '</span><span class="r">' + ((livePrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((livePrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
+    document.getElementById("orbrgnote").innerHTML = open ? rgNote() : "";
+    sz.style.display = open ? "" : "none"; orbSize();
+    if (open) title = (o.side > 0 ? "▲ BULLISH" : "▼ BEARISH") + " signal · Bias Board";
+  }
+  document.title = title; tagRanges(); updateCleared();
+  if (lastChart && last) { try { drawPlanChart(lastChart.m15, lastChart.vws, orbLines().concat(last.levels.filter(function (x) { return x.st !== "swept"; }).map(function (x) { return { price: x.price, color: "#5C6370", title: x.name.replace(" high", " H").replace(" low", " L").replace("Prior day", "PD"), style: 3 }; }))); } catch (e) {} }
+  document.getElementById("orbupd").textContent = "as of " + new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT";
+  try { renderExtra(); } catch (e) { console.error(e); }
+}
+/* ---------- extra tested trades (round 5, final exam 2026-12-07): same rules as round5/s1_sessions/lab.py ----------
+   second = lab.second(y,"any","any",1.5); gap = lab.gap_go(A,0.5,1.0,"mon925"); sunday = lab.orb(A,18,15,21,3,2.0,SUNDAY);
+   asia = lab.orb(A,19,30,22,3,2.0,SUN_THU). One trade at a time: a signal while an earlier trade is still open is skipped. */
+function hIdx() { var m = {}; hist15.forEach(function (c, i) { m[c.t] = i; }); return m; }
+function avgVol(i) { var prev = hist15.slice(Math.max(0, i - 96), i); return prev.reduce(function (x, z) { return x + z.v; }, 0) / Math.max(1, prev.length); }
+function ctT(t) { return new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT"; }
+function ctD(t) { return new Date(t * 1000).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "short" }) + " " + ctT(t); }
+function walk(o, i, tEnd, now) {      // after signal candle i: stop / target on 15m candles until tEnd (about, like the opening range card)
+  o.result = null; var lastK = i;
+  for (var k = i + 1; k < hist15.length && hist15[k].t < tEnd; k++) {
+    var x = hist15[k], hitS = o.side > 0 ? x.l <= o.stop : x.h >= o.stop, hitT = o.side > 0 ? x.h >= o.tp : x.l <= o.tp;
+    if (hitS) { o.result = "stop"; o.exit = o.stop; o.exitT = x.t + 900; o.exitK = k; break; }
+    if (hitT) { o.result = "target"; o.exit = o.tp; o.exitT = x.t + 900; o.exitK = k; break; }
+    lastK = k;
+  }
+  if (!o.result && now >= tEnd) { o.result = "time"; o.exitT = tEnd; o.exit = hist15[lastK].c; }
+  if (o.exit != null) o.r = (o.exit - o.entry) * o.side / o.R;
+}
+function setSig(o, s, entry, stopDist, tpDist, k) {
+  o.state = "signal"; o.side = s; o.entry = entry; o.R = stopDist; o.stop = entry - s * stopDist; o.tp = entry + s * tpDist; o.k = k; o.sigT = hist15[k].t + 900;
+}
+function eveRange(p, cfg, now, IX) {   // p = NY day {y,m,d}; range from cfg.r0 for cfg.mins, breaks until cfg.w1, out next day cfg.exitH
+  var t0 = nyToUtc(p.y, p.m, p.d, Math.floor(cfg.r0)) / 1000 + (cfg.r0 % 1) * 3600, tR = t0 + cfg.mins * 60, tW = nyToUtc(p.y, p.m, p.d, cfg.w1) / 1000;
+  var nd = nyDay(p, 1), tX = nyToUtc(nd[0], nd[1], nd[2], cfg.exitH) / 1000, wd = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7;
+  var o = { t0: t0, tR: tR, tW: tW, tX: tX, wd: wd }, i, t;
+  if (cfg.days.indexOf(wd) < 0) { o.state = "off"; return o; }
+  if (now < t0) { o.state = "before"; return o; }
+  o.hi = -Infinity; o.lo = Infinity;
+  for (t = t0; t < tR; t += 900) { i = IX[t]; if (i == null) { o.state = now < tR + 900 ? "forming" : "nodata"; return o; } o.hi = Math.max(o.hi, hist15[i].h); o.lo = Math.min(o.lo, hist15[i].l); }
+  for (t = tR; t + 900 <= tW; t += 900) {
+    i = IX[t]; if (i == null) break;
+    var c = hist15[i];
+    if (c.c > o.hi || c.c < o.lo) {
+      var s = c.c > o.hi ? 1 : -1, av = avgVol(i); o.rvol = av ? c.v / av : 0; o.side = s; o.breakT = t;
+      if (o.rvol < cfg.vol) { o.state = "novol"; return o; }
+      var sd = s > 0 ? c.c - o.lo : o.hi - c.c; setSig(o, s, c.c, sd, 3 * sd, i); walk(o, i, tX, now); return o;
+    }
+  }
+  o.state = IX[tW - 900] != null || now >= tW + 900 ? "nobreak" : "watching"; return o;
+}
+function gapDay(p, now, IX) {          // p = a Sunday (NY)
+  var fr = nyDay(p, -2), mo = nyDay(p, 1);
+  var tF = nyToUtc(fr[0], fr[1], fr[2], 17) / 1000 - 900, tS = nyToUtc(p.y, p.m, p.d, 18) / 1000 - 900, tX = nyToUtc(mo[0], mo[1], mo[2], 9) / 1000 + 1500;
+  var o = { tF: tF + 900, tS: tS + 900, tX: tX }, iF = IX[tF], iS = IX[tS];
+  if (now < tF + 900) { o.state = "before_fri"; return o; }
+  if (iF == null) { o.state = "nodata"; return o; }
+  o.fri = hist15[iF].c;
+  if (iS == null) { o.state = now < tS + 1800 ? "before" : "nodata"; return o; }
+  var c = hist15[iS].c; o.gap = (c - o.fri) / o.fri * 100;
+  if (Math.abs(o.gap) < 0.5) { o.state = "small"; return o; }
+  var d = Math.abs(c - o.fri); setSig(o, o.gap > 0 ? 1 : -1, c, d, d, iS); walk(o, iS, tX, now); return o;
+}
+function secondDay(o, now) {           // o = today's opening range (orbDay)
+  var s = {};
+  if (!o || o.state === "weekend") { s.state = "off"; return s; }
+  if (o.state !== "signal") { s.state = ["before", "forming", "watching"].indexOf(o.state) >= 0 ? "waitfirst" : "nofirst"; return s; }
+  if (!o.result) { s.state = "firstopen"; return s; }
+  if (o.result === "time" || o.exitK == null) { s.state = "late"; return s; }
+  var t14 = o.t930 + 16200; s.hi = o.hi; s.lo = o.lo; s.tX = o.t16; s.t14 = t14;
+  for (var k = o.exitK; k < hist15.length && hist15[k].t + 900 <= t14; k++) {
+    var c = hist15[k];
+    if (c.c > o.hi || c.c < o.lo) {
+      var sd0 = c.c > o.hi ? 1 : -1, av = avgVol(k); s.rvol = av ? c.v / av : 0; s.side = sd0; s.breakT = c.t;
+      if (s.rvol < 1.5) { s.state = "novol"; return s; }
+      var sd = sd0 > 0 ? c.c - o.lo : o.hi - c.c; setSig(s, sd0, c.c, sd, 3 * sd, k); walk(s, k, o.t16, now); return s;
+    }
+  }
+  s.state = now >= t14 ? "nobreak" : "watching"; return s;
+}
+function openAt(x, t) { return x && x.state === "signal" && x.sigT < t && (!x.result || x.exitT > t); }
+var xLast = {};
+function paintX(id, o, txt) {
+  var card = document.getElementById(id), q = function (c) { return card.querySelector(c); };
+  var dir = q(".xdir"), sub = q(".xsub"), msg = q(".xmsg"), plan = q(".xplan"), sz = q(".xsize"), when = q(".xwhen");
+  plan.innerHTML = ""; sz.innerHTML = ""; when.textContent = txt.when || "";
+  if (o.state === "blocked") { dir.textContent = "SKIP"; dir.className = "dir wait xdir"; sub.textContent = "an earlier trade is open"; msg.textContent = "One trade at a time: this signal came while " + o.by + " was still open. Skip it."; return; }
+  if (o.state !== "signal") { dir.textContent = txt.word; dir.className = "dir wait xdir"; sub.textContent = txt.sub || ""; msg.innerHTML = txt.msg || ""; if (txt.plan) plan.innerHTML = txt.plan; return; }
+  var open = !o.result, word = o.side > 0 ? "BULLISH" : "BEARISH";
+  dir.textContent = word; dir.className = "dir " + (o.side > 0 ? "long" : "short") + " xdir";
+  sub.textContent = open ? "signal at " + ctT(o.sigT) + (o.rvol ? " · volume " + o.rvol.toFixed(1) + "x" : "") : (o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed on time") + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "");
+  msg.innerHTML = open ? "Enter at market now if you're taking it. Stop and target in Tradeify first. If neither hits, close at <b style='color:#fff'>" + ctD(o.tX) + "</b>." : "Done. No new entry from this setup until its next day.";
+  plan.innerHTML = '<span class="n">Entry</span><span class="p">' + fmt(o.entry) + '</span><span class="r">' + (txt.entryNote || "break close") + '</span><span></span>' +
+    '<span class="n">Stop</span><span class="p">' + fmt(o.stop) + '</span><span class="r">' + fmt(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%</span>" + (open ? rgCell(o.stop) : "<span></span>") +
+    '<span class="n">Target</span><span class="p">' + fmt(o.tp) + '</span><span class="r">' + (txt.tpNote || "3R") + '</span>' + (open ? rgCell(o.tp) : "<span></span>") +
+    (livePrice && open ? '<span class="n">Now</span><span class="p">' + fmt(livePrice) + '</span><span class="r">' + ((livePrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((livePrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
+  if (open) {
+    var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / o.R, notional = qty * o.entry, lev = notional / 5000;
+    sz.innerHTML = "Risk $" + risk + " → <b>" + qty.toFixed(4) + " BTC</b> · <b>" + fmt(notional) + "</b> · <b>" + lev.toFixed(1) + "x</b>" + (lev > 10 ? " (over 10x)" : "");
+  }
+}
+function renderExtra() {
+  if (hist15.length < 100) return;
+  var now = Date.now() / 1000, p = nyParts(Date.now()), IX = hIdx(), wd = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7, h = p.h + p.mi / 60;
+  var today = { y: p.y, m: p.m, d: p.d }, yd = nyDay(today, -1), yest = { y: yd[0], m: yd[1], d: yd[2] };
+  var SUN = { r0: 18, mins: 15, w1: 21, exitH: 3, vol: 2.0, days: [6] }, ASIA = { r0: 19, mins: 30, w1: 22, exitH: 3, vol: 2.0, days: [6, 0, 1, 2, 3] };
+  // the evening session that matters now: tonight's, or last night's if its trade can still be open (before 3 AM NY)
+  var eve = h < 3 ? yest : today;
+  // weekend gap: this weekend's Sunday (Fri 5 PM NY through Mon 9:25 AM NY)
+  var sunP = null;
+  if (wd === 4 && h >= 17) { var a = nyDay(today, 2); sunP = { y: a[0], m: a[1], d: a[2] }; }
+  else if (wd === 5) { var b = nyDay(today, 1); sunP = { y: b[0], m: b[1], d: b[2] }; }
+  else if (wd === 6) sunP = today;
+  else if (wd === 0 && h < 9 + 25 / 60) sunP = yest;
+  var g = sunP ? gapDay(sunP, now, IX) : { state: "off" };
+  var sun = eveRange(eve, SUN, now, IX), asia = eveRange(eve, ASIA, now, IX), sec = secondDay(orbNow, now);
+  // one trade at a time (gap 6 PM -> Sunday range -> Asia range on the same Sunday)
+  var gapSun = sunP && eve.y === sunP.y && eve.m === sunP.m && eve.d === sunP.d;
+  if (sun.state === "signal" && gapSun && openAt(g, sun.sigT)) { sun.state = "blocked"; sun.by = "the weekend gap trade"; }
+  if (asia.state === "signal") {
+    if (gapSun && openAt(g, asia.sigT)) { asia.state = "blocked"; asia.by = "the weekend gap trade"; }
+    else if (openAt(sun, asia.sigT)) { asia.state = "blocked"; asia.by = "the Sunday reopen trade"; }
+  }
+  xLast = { gap: g, sun: sun, asia: asia, sec: sec };
+  // second opening range trade
+  var st = sec.state, T2 = { when: "" };
+  if (st === "off") T2 = { word: "OFF", sub: "weekend", msg: "" };
+  else if (st === "waitfirst") T2 = { word: "WAIT", sub: "first trade not taken yet", msg: "" };
+  else if (st === "nofirst") T2 = { word: "NO TRADE", sub: "no first trade today", msg: "" };
+  else if (st === "firstopen") T2 = { word: "WAIT", sub: "first trade still open", msg: "If it closes by stop or target before 1 PM CT, watch for a second close outside the same range." };
+  else if (st === "late") T2 = { word: "NO TRADE", sub: "first trade ran to 3 PM CT", msg: "" };
+  else if (st === "novol") T2 = { word: "NO TRADE", sub: "today", msg: "Closed " + (sec.side > 0 ? "above" : "below") + " the range at " + ctT(sec.breakT + 900) + " but volume was " + sec.rvol.toFixed(1) + "x (needs 1.5x). Done for today." };
+  else if (st === "nobreak") T2 = { word: "NO TRADE", sub: "today", msg: "No second close outside the range by 1 PM CT." };
+  else if (st === "watching") T2 = { word: "WATCH", sub: "until 1 PM CT", msg: "A 15m <b>close</b> above <b style='color:#fff'>" + fmt(sec.hi) + "</b> or below <b style='color:#fff'>" + fmt(sec.lo) + "</b>, volume 1.5x, either side." };
+  paintX("x2nd", sec, T2);
+  // weekend gap
+  var TG;
+  if (g.state === "off") TG = { word: "OFF", sub: "next: Sunday 5 PM CT", msg: "" };
+  else if (g.state === "before_fri") TG = { word: "WAIT", sub: "Friday 4 PM CT close comes first", msg: "" };
+  else if (g.state === "before") {
+    var lg = livePrice && g.fri ? (livePrice - g.fri) / g.fri * 100 : null;
+    TG = { word: "WAIT", sub: "checked Sunday 5 PM CT", msg: "Friday close <b style='color:#fff'>" + fmt(g.fri) + "</b>. Trade only if Sunday's 5 PM CT close is 0.5% or more away." + (lg != null ? " Now " + (lg >= 0 ? "+" : "") + lg.toFixed(2) + "%." : "") };
+  }
+  else if (g.state === "small") TG = { word: "NO TRADE", sub: "gap " + (g.gap >= 0 ? "+" : "") + g.gap.toFixed(2) + "%", msg: "Under 0.5% from Friday's close. No gap trade this weekend." };
+  else if (g.state === "nodata") TG = { word: "WAIT", sub: "price feed", msg: "Candles for Friday or Sunday are missing. Check again in a minute." };
+  else TG = { entryNote: "gap " + (g.gap >= 0 ? "+" : "") + g.gap.toFixed(2) + "%", tpNote: "1x gap" };
+  paintX("xgap", g, TG);
+  // evening ranges
+  function eveTxt(o, cfg, name, startCT, endCT, volx) {
+    if (o.state === "off") return { word: "OFF", sub: cfg.days.length === 1 ? "Sundays only" : "Sun–Thu evenings", msg: "" };
+    if (o.state === "before") return { word: "WAIT", sub: "range forms " + startCT, msg: "" };
+    if (o.state === "forming" || o.state === "nodata") return { word: "WAIT", sub: "range forming", msg: "Marking the high and low until " + ctT(o.tR) + ". Don't trade inside it." };
+    if (o.state === "watching") return { word: "WATCH", sub: "until " + endCT, msg: "15m <b>close</b> above <b style='color:#fff'>" + fmt(o.hi) + "</b> or below <b style='color:#fff'>" + fmt(o.lo) + "</b>, volume " + volx + "x normal. A wick doesn't count." };
+    if (o.state === "novol") return { word: "NO TRADE", sub: "tonight", msg: "First close outside was at " + ctT(o.breakT + 900) + " with volume " + o.rvol.toFixed(1) + "x (needs " + volx + "x). No second try." };
+    if (o.state === "nobreak") return { word: "NO TRADE", sub: "tonight", msg: "No close outside " + fmt(o.lo) + "–" + fmt(o.hi) + " by " + endCT + "." };
+    return {};
+  }
+  paintX("xsun", sun, eveTxt(sun, SUN, "Sunday", "5:00 PM CT", "8 PM CT", 2));
+  paintX("xasia", asia, eveTxt(asia, ASIA, "Asia", "6:00 PM CT", "9 PM CT", 2));
+  tagRanges();
+  // header chip: an open signal first, then anything being watched
+  var order = [["Second", sec], ["Gap", g], ["Sunday", sun], ["Asia", asia]], chip = document.getElementById("x-ext"), cs = document.getElementById("x-exts"), pick = null;
+  order.forEach(function (x) { if (!pick && x[1].state === "signal" && !x[1].result) pick = x; });
+  if (pick) { chip.textContent = pick[1].side > 0 ? "BULLISH" : "BEARISH"; chip.className = "dir " + (pick[1].side > 0 ? "long" : "short"); cs.textContent = pick[0]; }
+  else {
+    order.forEach(function (x) { if (!pick && ["watching", "forming", "before"].indexOf(x[1].state) >= 0) pick = x; });
+    chip.className = "dir wait"; chip.textContent = pick ? (pick[1].state === "watching" ? "WATCH" : "WAIT") : "NONE"; cs.textContent = pick ? pick[0] : "";
+  }
+}
+function orbSize() {
+  if (!orbLast) return;
+  var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / orbLast.R, notional = qty * orbLast.entry, lev = notional / 5000;
+  document.getElementById("orbqty").textContent = qty.toFixed(4) + " BTC";
+  document.getElementById("orbnot").textContent = fmt(notional);
+  document.getElementById("orblev").textContent = lev.toFixed(1) + "x" + (lev > 10 ? " (over 10x: lower the risk)" : "");
+  try { localStorage.setItem("bb.orbRisk", String(risk)); } catch (e) {}
+}
+try { var _r = localStorage.getItem("bb.orbRisk"); if (_r) document.getElementById("orbrisk").value = _r; } catch (e) {}
+document.getElementById("orbrisk").addEventListener("input", function () { orbSize(); updateCleared(); try { renderExtra(); } catch (e) {} });
+/* ---------- clock + refresh ---------- */
+function tick() {
+  var now = new Date(), p = nyParts(now.getTime()), t = p.h + p.mi / 60;
+  document.getElementById("clock").textContent = now.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", second: "2-digit" });
+  var s = [];
+  if (t >= 19 || t < 3) s.push("Asia open");
+  if (t >= 3 && t < 12) s.push("London open");
+  if (t >= 8 && t < 17) s.push("New York open");
+  if (t >= 9.5 && t < 11.5) s.push("best window");
+  document.getElementById("session").textContent = s.length ? "● " + s.join(" · ") : "● between sessions";
+}
+function refresh() {
+  Promise.all([candles(86400), candles(3600), candles(900)])
+    .then(function (r) { build(r[0], r[1], r[2]); mergeHist(r[2]); livePrice = r[2].length ? r[2][r[2].length - 1].c : null; renderMeter(); renderOrb(); pollTicker(); })
+    .catch(function (e) { document.getElementById("updated").innerHTML = '<span class="err">price feed error, retrying</span>'; console.error(e); });
+}
+initPlanChart(); renderChecks(); tick(); setInterval(tick, 1000);
+/* live price: Coinbase's candle feed lags a few minutes, so the range tags use the ticker, every 10 seconds */
+function pollTicker() {
+  fetch("https://api.exchange.coinbase.com/products/BTC-USD/ticker").then(function (r) { return r.json(); })
+    .then(function (j) { var p = +j.price; if (p > 0) { livePrice = p; tagRanges(); } }).catch(function () {});
+}
+refresh(); setInterval(refresh, 60000); setInterval(pollTicker, 10000);
+loadHistory().then(function () { renderMeter(); renderOrb(); }).catch(function (e) { document.getElementById("meterupd").innerHTML = '<span class="err">history load failed, retrying</span>'; console.error(e); setTimeout(function () { loadHistory().then(renderMeter); }, 15000); });
+</script>
+<script>
+/* ---------- layout, panel, header chips ---------- */
+(function () {
+  var grid = document.getElementById("grid"), app = document.getElementById("app");
+  function setLayout(l) {
+    grid.className = "grid " + l; localStorage.setItem("bb.layout", l);
+    document.querySelectorAll("#layoutbtns button").forEach(function (b) { b.classList.toggle("on", b.dataset.l === l); });
+  }
+  document.querySelectorAll("#layoutbtns button").forEach(function (b) { b.onclick = function () { setLayout(b.dataset.l); }; });
+  setLayout(localStorage.getItem("bb.layout") || "focus");
+  var pb = document.getElementById("panelbtn");
+  function setPanel(on) { app.classList.toggle("nopanel", !on); pb.classList.toggle("on", on); localStorage.setItem("bb.panel", on ? "1" : "0"); }
+  pb.onclick = function () { setPanel(app.classList.contains("nopanel")); };
+  setPanel(localStorage.getItem("bb.panel") !== "0");
+  document.querySelectorAll("details[data-k]").forEach(function (d) {
+    if (localStorage.getItem("bb.open." + d.dataset.k) === "1") d.open = true;
+    d.addEventListener("toggle", function () { localStorage.setItem("bb.open." + d.dataset.k, d.open ? "1" : "0"); });
+  });
+  function copy(from, to, sub, subTo) {
+    var a = document.getElementById(from), b = document.getElementById(to);
+    b.textContent = a.textContent; b.className = a.className;
+    document.getElementById(subTo).textContent = sub();
+  }
+  function sync() {
+    copy("orbdir", "x-orb", function () { return (document.getElementById("orbsub").textContent || "").split(" · ")[0]; }, "x-orbs");
+    copy("dir", "x-bias", function () { return (document.getElementById("agree").textContent || "").split(" · ")[0]; }, "x-biass");
+    copy("mlevel", "x-move", function () { return document.getElementById("mchance").textContent || ""; }, "x-moves");
+    var r = (document.getElementById("orbsub").textContent.match(/[+−-][0-9.]+R/) || [""])[0];
+    if (r) document.getElementById("x-orbs").textContent += " " + r;
+  }
+  var mo = new MutationObserver(sync);
+  ["orbdir", "orbsub", "dir", "agree", "mlevel", "mchance"].forEach(function (id) {
+    mo.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true, attributes: true });
+  });
+  sync();
+})();
+</script>
+</body>
+</html>
