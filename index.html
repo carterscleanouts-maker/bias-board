@@ -148,7 +148,7 @@
       <div class="plan" id="orbplan" style="margin-top:6px"></div>
       <div class="rgnote" id="orbrgnote"></div>
       <div class="size" id="orbsize">Risk $<input id="orbrisk" type="number" min="5" step="5" value="40"> →
-        <b id="orbqty">–</b> · <b id="orbnot">–</b> · <b id="orblev">–</b></div>
+        <b id="orbqty">–</b><span id="orbrest"> · <b id="orbnot">–</b> · <b id="orblev">–</b></span></div>
       <details class="more" data-k="orbrules"><summary>Rules</summary>
         <div class="how">Weekdays. Range = 9:30–10:00 New York (8:30–9:00 CT). Signal = first 15m <b>close</b> outside it before noon, with volume 1.5x normal. Stop: other side of the range. Target: 3x. Out by 4 PM. Seven years tested: about +0.16R a trade, about half the trades lose.</div>
       </details>
@@ -648,7 +648,7 @@ function renderOrb() {
   var p = nyParts(Date.now()), o = orbDay(p.y, p.m, p.d), dir = document.getElementById("orbdir"), sub = document.getElementById("orbsub"),
       msg = document.getElementById("orbmsg"), plan = document.getElementById("orbplan"), sz = document.getElementById("orbsize");
   var ct = function (t) { return new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT"; };
-  orbLast = o.state === "signal" ? o : null; orbNow = o; plan.innerHTML = ""; sz.style.display = "none";
+  orbLast = o.state === "signal" && !o.result ? o : null; orbNow = o; plan.innerHTML = "";
   var word = o.side > 0 ? "BULLISH" : "BEARISH", title = "Bias Board";
   if (o.state === "weekend") { dir.textContent = "OFF"; dir.className = "dir wait"; sub.textContent = "weekend"; msg.textContent = "No trades Saturday or Sunday. Next range forms Monday 8:30–9:00 CT."; }
   else if (o.state === "before") { dir.textContent = "WAIT"; dir.className = "dir wait"; sub.textContent = "range forms at " + ct(o.t930); msg.textContent = "Nothing to do yet. The range is the high and low from " + ct(o.t930) + " to " + ct(o.t10) + "."; }
@@ -671,10 +671,10 @@ function renderOrb() {
       '<span class="n">Target</span><span class="p">' + fmt(o.tp) + '</span><span class="r">3R</span>' + (open ? rgCell(o.tp) : "<span></span>") +
       (livePrice && open ? '<span class="n">Now</span><span class="p">' + fmt(livePrice) + '</span><span class="r">' + ((livePrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((livePrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
     document.getElementById("orbrgnote").innerHTML = open ? rgNote() : "";
-    sz.style.display = open ? "" : "none"; orbSize();
+    orbSize();
     if (open) title = (o.side > 0 ? "▲ BULLISH" : "▼ BEARISH") + " signal · Bias Board";
   }
-  document.title = title; tagRanges(); updateCleared();
+  document.title = title; orbSize(); tagRanges(); updateCleared();
   if (lastChart && last) { try { drawPlanChart(lastChart.m15, lastChart.vws, orbLines().concat(last.levels.filter(function (x) { return x.st !== "swept"; }).map(function (x) { return { price: x.price, color: "#5C6370", title: x.name.replace(" high", " H").replace(" low", " L").replace("Prior day", "PD"), style: 3 }; }))); } catch (e) {} }
   document.getElementById("orbupd").textContent = "as of " + new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT";
   try { renderExtra(); } catch (e) { console.error(e); }
@@ -838,7 +838,8 @@ function renderExtra() {
   }
 }
 function orbSize() {
-  if (!orbLast) return;
+  document.getElementById("orbrest").hidden = !orbLast;
+  if (!orbLast) { document.getElementById("orbqty").textContent = "size shows when a signal fires"; document.getElementById("orbnot").textContent = document.getElementById("orblev").textContent = "–"; try { localStorage.setItem("bb.orbRisk", String(Math.max(0, +document.getElementById("orbrisk").value || 0))); } catch (e) {} return; }
   var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / orbLast.R, notional = qty * orbLast.entry, lev = notional / 5000;
   document.getElementById("orbqty").textContent = qty.toFixed(4) + " BTC";
   document.getElementById("orbnot").textContent = fmt(notional);
