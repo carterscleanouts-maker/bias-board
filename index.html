@@ -895,10 +895,13 @@ function renderOrbOdds() {
     var vk = oBin(E.vb, o.rvol || 0), vl = ["1.5–2x", "2–2.5x", "2.5–3.5x", "3.5x+"][vk];
     el.innerHTML = oddsHTML("Past odds when it fired", vb[1], vb[2], "From " + vb[0].toLocaleString() + " past signals with " + vl + " volume (this one: " + (o.rvol || 0).toFixed(1) + "x).") +
       '<div style="height:10px"></div>' + oddsHTML("Past odds from here", c[1], c[2], c[0].toLocaleString() + " past spots like this: " + hl.toFixed(1) + "h left, " + (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R. Updates every 10 seconds.");
-  } else if (["before", "forming", "nodata", "watching"].indexOf(o.state) >= 0) {
+  } else if (o.state === "signal") {
+    var vk2 = oBin(E.vb, o.rvol || 0), vb2 = E.rows[vk2];
+    el.innerHTML = oddsHTML("Past odds when it fired", vb2[1], vb2[2], "From " + vb2[0].toLocaleString() + " past signals with " + ["1.5–2x", "2–2.5x", "2.5–3.5x", "3.5x+"][vk2] + " volume (today's: " + (o.rvol || 0).toFixed(1) + "x).");
+  } else {
     var a = [0, 0, 0]; E.rows.forEach(function (r) { a[0] += r[0]; a[1] += r[0] * r[1]; a[2] += r[0] * r[2]; });
     el.innerHTML = oddsHTML("Past odds when it fires", Math.round(a[1] / a[0]), Math.round(a[2] / a[0]), "From " + a[0].toLocaleString() + " past signals. Higher volume did a bit better: 1.5–2x ended green " + E.rows[0][1] + "%, 3.5x+ " + E.rows[3][1] + "%.");
-  } else el.innerHTML = "";
+  }
 }
 function renderGapOdds() {
   var el = document.getElementById("gapodds"), g = xLast && xLast.gap; if (!el) return;
