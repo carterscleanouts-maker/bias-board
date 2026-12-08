@@ -860,7 +860,7 @@ function tick() {
 }
 function refresh() {
   Promise.all([candles(86400), candles(3600), candles(900)])
-    .then(function (r) { build(r[0], r[1], r[2]); mergeHist(r[2]); livePrice = livePrice || (r[2].length ? r[2][r[2].length - 1].c : null);   // keep the ticker price: the candle feed lags a few minutes renderMeter(); renderOrb(); pollTicker(); })
+    .then(function (r) { build(r[0], r[1], r[2]); mergeHist(r[2]); livePrice = livePrice || (r[2].length ? r[2][r[2].length - 1].c : null); /* keep the ticker price: the candle feed lags */ renderMeter(); renderOrb(); pollTicker(); })
     .catch(function (e) { document.getElementById("updated").innerHTML = '<span class="err">price feed error, retrying</span>'; console.error(e); });
 }
 initPlanChart(); renderChecks(); tick(); setInterval(tick, 1000);
