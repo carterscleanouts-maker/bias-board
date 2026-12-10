@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex, nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trade Practice</title>
+<style>
+:root{--bg:#131722;--panel:#1a1f2c;--line:#2a3142;--text:#d7dbe4;--dim:#8a93a6;--blue:#5B8DEF;--gold:#D4A657;--white:#eef1f6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:650}
+header .day{color:var(--dim)}
+header .clock{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--gold);font-weight:600}
+main{display:grid;grid-template-columns:1fr 320px;gap:12px;padding:12px 16px}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+#chart{height:520px;background:var(--panel);border:1px solid var(--line);border-radius:8px;position:relative}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--blue)}
+button:disabled{opacity:.4;cursor:default}
+button.gold{border-color:var(--gold);color:var(--gold)}
+button.blue{border-color:var(--blue);color:var(--blue)}
+select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+.card h2{font-size:13px;margin:0 0 8px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.big{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.row span:first-child{color:var(--dim)}
+.num{font-variant-numeric:tabular-nums}
+.pos{color:var(--gold)} .neg{color:var(--blue)}
+.hint{color:var(--dim);font-size:13px}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;border:1px solid var(--line);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{padding:3px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dim);font-weight:500}
+#msg{min-height:20px}
+.foot{color:var(--dim);font-size:12px;padding:0 16px 16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Trade practice · BTC opening range</h1>
+  <span class="day" id="dayLabel">loading…</span>
+  <span class="clock" id="clock">--:-- CT</span>
+</header>
+<main>
+  <section>
+    <div id="chart"></div>
+    <div class="bar">
+      <button id="bStep">Next candle ▸</button>
+      <button id="bPlay">Play</button>
+      <select id="speed" aria-label="Speed"><option value="700">Slow</option><option value="300" selected>Normal</option><option value="90">Fast</option></select>
+      <span style="width:12px"></span>
+      <button id="bLong" class="gold">Long</button>
+      <button id="bShort" class="blue">Short</button>
+      <button id="bClose">Close trade</button>
+      <button id="bSkip">Skip day</button>
+      <button id="bNew">New day</button>
+    </div>
+    <div class="bar"><span id="msg" class="hint">Watch the overnight, then the 8:30–9:00 CT range forms. Take the card's trade, your own, or skip.</span></div>
+  </section>
+  <aside>
+    <div class="card" id="ruleCard">
+      <h2>The tested card</h2>
+      <div class="hint">Range = 8:30–9:00 CT. Signal = the first 15m candle that <b>closes</b> outside it before 11:00 CT, with volume at least 1.5x normal. Go that way at the next candle. Stop at the other side of the range, target 3x the risk, out at 3:00 CT.</div>
+      <div class="row" style="margin-top:8px"><span>Range</span><span class="num" id="orbTxt">forms at 9:00 CT</span></div>
+      <div class="row"><span>Last 15m volume vs normal</span><span class="num" id="volTxt">–</span></div>
+    </div>
+    <div class="card" id="posCard">
+      <h2>Your trade</h2>
+      <div id="posTxt" class="hint">No trade. Press Long or Short: you fill at the next candle's open. Then click the chart to move your stop, and again to move your target.</div>
+    </div>
+    <div class="card" id="resCard" hidden>
+      <h2>Result</h2>
+      <div id="resTxt"></div>
+      <div class="bar"><button id="gGood">Good trade</button><button id="gBad">Bad trade</button></div>
+    </div>
+    <div class="card">
+      <h2>Your practice</h2>
+      <div class="row"><span>Days played</span><span class="num" id="sDays">0</span></div>
+      <div class="row"><span>Trades</span><span class="num" id="sTrades">0</span></div>
+      <div class="row"><span>Wins</span><span class="num" id="sWin">–</span></div>
+      <div class="row"><span>Average per trade</span><span class="num" id="sAvg">–</span></div>
+      <div class="row"><span>Followed the card</span><span class="num" id="sMatch">–</span></div>
+      <table style="margin-top:8px"><thead><tr><th>Day</th><th>You</th><th>R</th><th>Card</th><th>Match</th></tr></thead><tbody id="hist"></tbody></table>
+      <div class="bar"><button id="bExport">Export CSV</button><button id="bReset">Reset stats</button></div>
+    </div>
+  </aside>
+</main>
+<div class="foot">Days are drawn at random from BTC Dec 2019 – Dec 2026 (the data the card was built on, never the sealed exam years). Fees 0.03% a side are included in R. This is practice on past prices. It isn't advice.</div>
+
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="practice/days_btc.js"></script>
+<script>
+(function () {
+  "use strict";
+  var DAYS = window.PRACTICE_DAYS || [];
+  var FEE = 0.0003, KEY = "practice_btc_v1";
+  var $ = function (id) { return document.getElementById(id); };
+  var store = { get: function () { try { return JSON.parse(localStorage.getItem(KEY)) || { log: [] }; } catch (e) { return { log: [] }; } },
+                set: function (v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} } };
+
+  var chart = LightweightCharts.createChart($("chart"), {
+    layout: { background: { color: "#1a1f2c" }, textColor: "#8a93a6" },
+    grid: { vertLines: { color: "#222838" }, horzLines: { color: "#222838" } },
+    rightPriceScale: { borderColor: "#2a3142" }, timeScale: { borderColor: "#2a3142", timeVisible: true, secondsVisible: false },
+    crosshair: { mode: 0 }
+  });
+  var candles = chart.addCandlestickSeries({ upColor: "#D4A657", downColor: "#5B8DEF", borderUpColor: "#D4A657", borderDownColor: "#5B8DEF", wickUpColor: "#D4A657", wickDownColor: "#5B8DEF" });
+  var vwapS = chart.addLineSeries({ color: "#c9ced8", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+  var volS = chart.addHistogramSeries({ priceScaleId: "vol", color: "#2f3850", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+  chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+  new ResizeObserver(function () { chart.applyOptions({ width: $("chart").clientWidth, height: $("chart").clientHeight }); }).observe($("chart"));
+
+  var S = null, timer = null, lines = [];
+  function sh(t) { return t + S.day.ct_offset; }
+  function ct(t) { var d = new Date(sh(t) * 1000); return d.getUTCHours() + ":" + String(d.getUTCMinutes()).padStart(2, "0") + " CT"; }
+  function nyMin(t) { return Math.round((t - S.t930) / 60); } // minutes after 9:30 NY
+  function fmt(p) { return p == null ? "–" : "$" + Number(p).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmtR(r) { return (r >= 0 ? "+" : "") + r.toFixed(2) + "R"; }
+  function clearLines() { lines.forEach(function (l) { candles.removePriceLine(l); }); lines = []; }
+  function pline(price, color, title, style) { var l = candles.createPriceLine({ price: price, color: color, lineWidth: 1, lineStyle: style == null ? 2 : style, axisLabelVisible: true, title: title }); lines.push(l); return l; }
+
+  function pickDay() {
+    var st = store.get(), played = {}; st.log.forEach(function (x) { played[x.date] = 1; });
+    var left = DAYS.filter(function (d) { return !played[d.date]; });
+    var pool = left.length ? left : DAYS;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function start(day) {
+    stop(); clearLines();
+    var t930 = day.vwap[0][0];
+    var n = day.c5.findIndex(function (c) { return c[0] >= t930; });
+    S = { day: day, t930: t930, n: n, pos: null, pending: null, done: false, clicks: 0, trades: [], orbShown: false };
+    $("resCard").hidden = true; $("dayLabel").textContent = "Day " + (DAYS.indexOf(day) + 1) + " of " + DAYS.length + " · date shown at the end";
+    $("orbTxt").textContent = "forms at 9:00 CT"; $("volTxt").textContent = "–";
+    $("posTxt").textContent = "No trade. Press Long or Short: you fill at the next candle's open. Then click the chart to move your stop, and again to move your target.";
+    $("msg").textContent = "Overnight is shown. Step through the morning.";
+    draw(); chart.timeScale().fitContent(); buttons();
+  }
+
+  function draw() {
+    var c = S.day.c5.slice(0, S.n);
+    candles.setData(c.map(function (x) { return { time: sh(x[0]), open: x[1], high: x[2], low: x[3], close: x[4] }; }));
+    volS.setData(c.map(function (x) { return { time: sh(x[0]), value: x[5] }; }));
+    var lastT = c.length ? c[c.length - 1][0] : 0;
+    vwapS.setData(S.day.vwap.filter(function (v) { return v[0] <= lastT && v[1] != null; }).map(function (v) { return { time: sh(v[0]), value: v[1] }; }));
+    var end = lastT + 300;
+    $("clock").textContent = c.length ? ct(end) : "--";
+    if (!S.orbShown && nyMin(end) >= 30) {
+      S.orbShown = true; pline(S.day.orb[0], "#D4A657", "range high"); pline(S.day.orb[1], "#D4A657", "range low");
+      $("orbTxt").textContent = fmt(S.day.orb[1]) + " – " + fmt(S.day.orb[0]);
+    }
+    var v = S.day.vol15.filter(function (x) { return x[0] <= end; }).pop();
+    if (v && v[1] != null) $("volTxt").innerHTML = '<span class="' + (v[1] >= 1.5 ? "pos" : "") + '">' + v[1].toFixed(2) + "x</span> at " + ct(v[0]);
+  }
+
+  function step() {
+    if (!S || S.done) return;
+    if (S.n >= S.day.c5.length) return endDay();
+    var bar = S.day.c5[S.n]; S.n++;
+    if (S.pending) { openPos(S.pending, bar); S.pending = null; }
+    if (S.pos) checkPos(bar);
+    draw();
+    if (S.n >= S.day.c5.length) { if (S.pos) exitPos(bar[4], "3:00 CT close"); endDay(); }
+    buttons();
+  }
+
+  function openPos(side, bar) {
+    var e = bar[1], orbOK = S.orbShown;
+    var stopP = orbOK ? (side > 0 ? S.day.orb[1] : S.day.orb[0]) : e * (1 - side * 0.005);
+    if ((e - stopP) * side <= 0) stopP = e * (1 - side * 0.005);
+    var risk = Math.abs(e - stopP);
+    S.pos = { side: side, entry: e, t: bar[0], stop: stopP, target: e + side * 3 * risk };
+    S.clicks = 0; S.lStop = pline(S.pos.stop, "#8a93a6", "your stop", 0); S.lTgt = pline(S.pos.target, "#eef1f6", "your target", 0); S.lEntry = pline(e, "#5B8DEF", "your entry", 1);
+    posText();
+  }
+  function posText() {
+    var p = S.pos; if (!p) return;
+    $("posTxt").innerHTML = '<div class="row"><span>Side</span><span>' + (p.side > 0 ? "Long" : "Short") + '</span></div>' +
+      '<div class="row"><span>Entry</span><span class="num">' + fmt(p.entry) + " at " + ct(p.t) + '</span></div>' +
+      '<div class="row"><span>Stop</span><span class="num">' + fmt(p.stop) + '</span></div>' +
+      '<div class="row"><span>Target</span><span class="num">' + fmt(p.target) + " (" + (Math.abs(p.target - p.entry) / Math.abs(p.entry - p.stop)).toFixed(1) + 'R)</span></div>' +
+      '<div class="hint">Click the chart: first click moves the stop, second the target.</div>';
+  }
+  function checkPos(bar) {
+    var p = S.pos, hitS = p.side > 0 ? bar[3] <= p.stop : bar[2] >= p.stop, hitT = p.side > 0 ? bar[2] >= p.target : bar[3] <= p.target;
+    if (hitS) return exitPos(p.stop, "stop");
+    if (hitT) return exitPos(p.target, "target");
+  }
+  function exitPos(px, how) {
+    var p = S.pos, risk = Math.abs(p.entry - p.stop);
+    var r = p.side * (px - p.entry) / risk - 2 * FEE * p.entry / risk;
+    S.trades.push({ side: p.side, entry: p.entry, t: p.t, stop: p.stop, target: p.target, exit: px, how: how, r: r });
+    S.pos = null; [S.lStop, S.lTgt, S.lEntry].forEach(function (l) { if (l) { candles.removePriceLine(l); lines = lines.filter(function (x) { return x !== l; }); } });
+    $("posTxt").innerHTML = "Closed at " + fmt(px) + " (" + how + '): <b class="' + (r >= 0 ? "pos" : "neg") + '">' + fmtR(r) + "</b>. One trade a day, like the card.";
+    $("msg").textContent = "Trade closed. Step on to see the rest of the day, or skip to the end.";
+  }
+
+  function match(day, tr) {
+    var a = day.answer;
+    if (!a && !tr) return "Skipped correctly";
+    if (!a && tr) return "Off-card trade";
+    if (a && !tr) return "Missed the card's trade";
+    if (tr.side === a.side && tr.t >= a.t - 900 && tr.t <= a.t + 1800) return "Took the card's trade";
+    return "Different trade";
+  }
+
+  function endDay() {
+    if (S.done) return; stop();
+    if (S.pos) { var last = S.day.c5[S.day.c5.length - 1]; exitPos(last[4], "3:00 CT close"); }
+    S.n = S.day.c5.length; draw(); S.done = true;
+    var a = S.day.answer, tr = S.trades[0] || null, m = match(S.day, tr);
+    if (a) { pline(a.entry, "#eef1f6", "card entry " + ct(a.t), 1); pline(a.stop, "#8a93a6", "card stop", 1); pline(a.target, "#D4A657", "card target", 1);
+      candles.setMarkers([{ time: sh(a.t - 300 - ((a.t - 300) % 300)), position: a.side > 0 ? "belowBar" : "aboveBar", color: "#eef1f6", shape: a.side > 0 ? "arrowUp" : "arrowDown", text: "card" }]); }
+    var h = '<div class="row"><span>Day</span><span>' + S.day.date + "</span></div>";
+    h += '<div class="row"><span>You</span><span class="num">' + (tr ? (tr.side > 0 ? "Long " : "Short ") + '<b class="' + (tr.r >= 0 ? "pos" : "neg") + '">' + fmtR(tr.r) + "</b>" : "No trade") + "</span></div>";
+    h += '<div class="row"><span>The card</span><span class="num">' + (a ? (a.side > 0 ? "Long " : "Short ") + "at " + ct(a.t) + ' · <b class="' + (a.r >= 0 ? "pos" : "neg") + '">' + fmtR(a.r) + "</b>" : "Didn't fire") + "</span></div>";
+    h += '<div style="margin-top:6px"><span class="tag">' + m + "</span></div>";
+    $("resTxt").innerHTML = h; $("resCard").hidden = false;
+    S.rec = { date: S.day.date, side: tr ? tr.side : 0, entry: tr ? tr.entry : "", exit: tr ? tr.exit : "", r: tr ? +tr.r.toFixed(3) : "",
+              card_fired: a ? 1 : 0, card_side: a ? a.side : 0, card_r: a ? a.r : "", match: m,
+              grade: (m === "Took the card's trade" || m === "Skipped correctly") ? "good" : "bad", played: new Date().toISOString() };
+    save(); $("msg").textContent = "Day done. Change the grade if you disagree, then press New day.";
+    buttons();
+  }
+  function save() { var st = store.get(); st.log = st.log.filter(function (x) { return !(x.date === S.rec.date && x.played === S.rec.played); }); st.log.push(S.rec); store.set(st); stats(); }
+  function grade(g) { if (!S || !S.rec) return; S.rec.grade = g; save(); $("msg").textContent = "Saved as a " + g + " trade."; }
+
+  function stats() {
+    var L = store.get().log, T = L.filter(function (x) { return x.side; }), w = T.filter(function (x) { return x.r > 0; }).length;
+    var good = L.filter(function (x) { return x.match === "Took the card's trade" || x.match === "Skipped correctly"; }).length;
+    $("sDays").textContent = L.length; $("sTrades").textContent = T.length;
+    $("sWin").textContent = T.length ? Math.round(100 * w / T.length) + "%" : "–";
+    var avg = T.length ? T.reduce(function (s, x) { return s + x.r; }, 0) / T.length : null;
+    $("sAvg").innerHTML = avg == null ? "–" : '<span class="' + (avg >= 0 ? "pos" : "neg") + '">' + fmtR(avg) + "</span>";
+    $("sMatch").textContent = L.length ? Math.round(100 * good / L.length) + "% of days" : "–";
+    $("hist").innerHTML = L.slice(-20).reverse().map(function (x) {
+      return "<tr><td>" + x.date.slice(2) + "</td><td>" + (x.side ? (x.side > 0 ? "L" : "S") : "–") + '</td><td class="num">' + (x.side ? fmtR(x.r) : "–") +
+        '</td><td class="num">' + (x.card_fired ? fmtR(+x.card_r) : "–") + "</td><td>" + x.match.replace("the card's ", "").replace("Skipped correctly", "Skip ✓") + "</td></tr>";
+    }).join("");
+  }
+
+  function buttons() {
+    var live = S && !S.done, can = live && !S.pos && !S.pending && S.trades.length === 0;
+    $("bLong").disabled = !can; $("bShort").disabled = !can; $("bClose").disabled = !(live && S.pos);
+    $("bStep").disabled = !live; $("bPlay").disabled = !live; $("bSkip").disabled = !live;
+    $("bPlay").textContent = timer ? "Pause" : "Play";
+  }
+  function play() { if (timer) return stop(); timer = setInterval(function () { step(); if (!S || S.done) stop(); }, +$("speed").value); buttons(); }
+  function stop() { if (timer) clearInterval(timer); timer = null; if (S) buttons(); }
+
+  $("bStep").onclick = step; $("bPlay").onclick = play;
+  $("speed").onchange = function () { if (timer) { stop(); play(); } };
+  $("bLong").onclick = function () { S.pending = 1; $("msg").textContent = "Long: you fill at the next candle's open."; step(); };
+  $("bShort").onclick = function () { S.pending = -1; $("msg").textContent = "Short: you fill at the next candle's open."; step(); };
+  $("bClose").onclick = function () { var b = S.day.c5[S.n - 1]; exitPos(b[4], "closed by hand"); buttons(); };
+  $("bSkip").onclick = function () { endDay(); };
+  $("bNew").onclick = function () { start(pickDay()); };
+  $("gGood").onclick = function () { grade("good"); }; $("gBad").onclick = function () { grade("bad"); };
+  chart.subscribeClick(function (param) {
+    if (!S || !S.pos || !param.point) return;
+    var px = candles.coordinateToPrice(param.point.y); if (px == null) return;
+    var p = S.pos;
+    if (S.clicks % 2 === 0) { if ((p.entry - px) * p.side <= 0) { $("msg").textContent = "A stop has to be on the losing side of your entry."; return; }
+      p.stop = px; candles.removePriceLine(S.lStop); lines = lines.filter(function (x) { return x !== S.lStop; }); S.lStop = pline(px, "#8a93a6", "your stop", 0); }
+    else { if ((px - p.entry) * p.side <= 0) { $("msg").textContent = "A target has to be on the winning side of your entry."; return; }
+      p.target = px; candles.removePriceLine(S.lTgt); lines = lines.filter(function (x) { return x !== S.lTgt; }); S.lTgt = pline(px, "#eef1f6", "your target", 0); }
+    S.clicks++; posText();
+  });
+  $("bExport").onclick = function () {
+    var L = store.get().log, cols = ["date", "side", "entry", "exit", "r", "card_fired", "card_side", "card_r", "match", "grade", "played"];
+    var csv = [cols.join(",")].concat(L.map(function (x) { return cols.map(function (c) { return '"' + String(x[c] == null ? "" : x[c]).replace(/"/g, '""') + '"'; }).join(","); })).join("\n");
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "practice_btc.csv"; a.click();
+  };
+  $("bReset").onclick = function () { if (confirm("Reset all practice stats on this browser?")) { store.set({ log: [] }); stats(); } };
+
+  stats();
+  if (!DAYS.length) { $("dayLabel").textContent = "No practice days found (practice/days_btc.js)"; return; }
+  start(pickDay());
+  window.__practice = { get S() { return S; }, start: start, DAYS: DAYS, endDay: endDay, step: step };
+})();
+</script>
+</body>
+</html>
