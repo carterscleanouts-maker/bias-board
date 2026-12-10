@@ -77,6 +77,7 @@
   .ob .tr { height:6px; border-radius:3px; background:#262B38; overflow:hidden; } .ob .tr i { display:block; height:100%; border-radius:3px; }
   .ob b { color:#fff; text-align:right; font-variant-numeric:tabular-nums; }
   .odds .on { color:var(--dim); font-size:11px; margin-top:4px; }
+  .odds .ores { font-size:11.5px; color:var(--muted); margin-bottom:6px; } .odds .ores b { color:#fff; font-weight:600; }
   .plan .n { color:var(--muted); }
   .plan .p { color:#fff; font-weight:600; text-align:right; }
   .plan .r { color:var(--muted); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
@@ -165,7 +166,7 @@
     <div class="card xcard" id="ethcard" hidden style="display:none">
       <h3>ETH opening range · tested <span id="ethupd">loading…</span></h3>
       <div class="signal"><span class="dir wait" id="ethdir">…</span><span class="agree" id="ethsub"></span></div>
-      <div class="how xmsg" id="ethmsg"></div><div class="plan xplan" id="ethplan"></div><div class="size xsize" id="ethsize"></div>
+      <div class="how xmsg" id="ethmsg"></div><div class="plan xplan" id="ethplan"></div><div class="odds" id="ethodds"></div><div class="size xsize" id="ethsize"></div>
       <div class="warn" id="ethwarn" hidden></div>
       <details class="more" data-k="ethrules"><summary>Rules</summary>
         <div class="how">Same rules as the BTC card, on ETH-USD: range 8:30–9:00 CT, first 15m <b>close</b> outside it before 11 AM CT with volume 1.5x normal, stop at the other side, target 3x, out by 3 PM CT. Never used to build the rules: on ETH Dec 2019–Dec 2026 it made +0.17R a trade, score 4.47, up all 7 years. Uses the same Risk $ as the BTC card. BTC and ETH often break the same way, so on days both fire, two stops can land together.</div>
@@ -853,6 +854,7 @@ function renderEth() {
   }
   var chip = document.getElementById("x-eth"); chip.textContent = dir.textContent; chip.className = dir.className;
   document.getElementById("x-eths").textContent = (sub.textContent.match(/[+−-][0-9.]+R/) || [""])[0];   // keep the header short
+  try { document.getElementById("ethodds").innerHTML = orbOddsFor(o, ethPrice); } catch (e) { console.error(e); }
   document.getElementById("ethupd").textContent = "as of " + new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT";
 }
 /* ---------- clock + refresh ---------- */
@@ -885,32 +887,56 @@ function oddsHTML(title, green, target, note) {
   var bar = function (lab, v, col) { return '<div class="ob"><span>' + lab + '</span><span class="tr"><i style="width:' + v + '%;background:' + col + '"></i></span><b>' + v + '%</b></div>'; };
   return '<div class="ot">' + title + '</div>' + bar("Ends green", green, "#5B8DEF") + bar("Hits target", target, "#D4A657") + '<div class="on">' + note + '</div>';
 }
-function rNow(o) { return ((livePrice - o.entry) * o.side - 2 * o.entry * 0.0003) / o.R; }
-function renderOrbOdds() {
-  var el = document.getElementById("orbodds"), o = orbNow; if (!el) return;
-  if (!o) { el.innerHTML = ""; return; }
-  var E = ODDS.orb.entry, nowS = Date.now() / 1000;
-  if (o.state === "signal" && !o.result && livePrice) {
-    var hl = Math.max(0, (o.t16 - nowS) / 3600), rn = rNow(o), c = oddsAt(ODDS.orb, hl, rn), vb = E.rows[oBin(E.vb, o.rvol || 0)];
-    var vk = oBin(E.vb, o.rvol || 0), vl = ["1.5–2x", "2–2.5x", "2.5–3.5x", "3.5x+"][vk];
-    el.innerHTML = oddsHTML("Past odds when it fired", vb[1], vb[2], "From " + vb[0].toLocaleString() + " past signals with " + vl + " volume (this one: " + (o.rvol || 0).toFixed(1) + "x).") +
-      '<div style="height:10px"></div>' + oddsHTML("Past odds from here", c[1], c[2], c[0].toLocaleString() + " past spots like this: " + hl.toFixed(1) + "h left, " + (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R. Updates every 10 seconds.");
-  } else if (o.state === "signal") {
-    var vk2 = oBin(E.vb, o.rvol || 0), vb2 = E.rows[vk2];
-    el.innerHTML = oddsHTML("Past odds when it fired", vb2[1], vb2[2], "From " + vb2[0].toLocaleString() + " past signals with " + ["1.5–2x", "2–2.5x", "2.5–3.5x", "3.5x+"][vk2] + " volume (today's: " + (o.rvol || 0).toFixed(1) + "x).");
-  } else {
-    var a = [0, 0, 0]; E.rows.forEach(function (r) { a[0] += r[0]; a[1] += r[0] * r[1]; a[2] += r[0] * r[2]; });
-    el.innerHTML = oddsHTML("Past odds when it fires", Math.round(a[1] / a[0]), Math.round(a[2] / a[0]), "From " + a[0].toLocaleString() + " past signals. Higher volume did a bit better: 1.5–2x ended green " + E.rows[0][1] + "%, 3.5x+ " + E.rows[3][1] + "%.");
+function rAt(o, px) { return ((px - o.entry) * o.side - 2 * o.entry * 0.0003) / o.R; }
+function rNow(o) { return rAt(o, livePrice); }
+var VOL_LAB = ["1.5–2x", "2–2.5x", "2.5–3.5x", "3.5x+"], ODDS_GAP = '<div style="height:10px"></div>';
+function resultLine(o, what) {
+  var w = o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed on time";
+  return '<div class="ores">' + what + ': <b>' + w + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "") + '</b></div>';
+}
+/* opening range odds in every state (BTC and ETH): waiting = overall past odds, live = volume bucket + from here, done = result + the odds it had */
+function orbOddsFor(o, px) {
+  var E = ODDS.orb.entry;
+  if (o && o.state === "signal") {
+    var vk = oBin(E.vb, o.rvol || 0), vb = E.rows[vk], vnote = "From " + vb[0].toLocaleString() + " past signals with " + VOL_LAB[vk] + " volume (this one: " + (o.rvol || 0).toFixed(1) + "x).";
+    if (o.result) return resultLine(o, "Today's result") + oddsHTML("Odds it had when it fired", vb[1], vb[2], vnote);
+    var h = oddsHTML("Live · past odds when it fired", vb[1], vb[2], vnote);
+    if (px) {
+      var hl = Math.max(0, (o.t16 - Date.now() / 1000) / 3600), rn = rAt(o, px), c = oddsAt(ODDS.orb, hl, rn);
+      h += ODDS_GAP + oddsHTML("Live · past odds from here", c[1], c[2], c[0].toLocaleString() + " past spots like this: " + hl.toFixed(1) + "h left, " + (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R. Updates every 10 seconds.");
+    }
+    return h;
   }
+  var a = [0, 0, 0]; E.rows.forEach(function (r) { a[0] += r[0]; a[1] += r[0] * r[1]; a[2] += r[0] * r[2]; });
+  var st = o && o.state, title = st === "weekend" ? "If it fires Monday" : st === "novol" || st === "nobreak" ? "No trade today · odds when it fires" : "If it fires today";
+  return oddsHTML(title, Math.round(a[1] / a[0]), Math.round(a[2] / a[0]), "From " + a[0].toLocaleString() + " past signals. Higher volume did a bit better: 1.5–2x ended green " + E.rows[0][1] + "%, 3.5x+ " + E.rows[3][1] + "%.");
+}
+function renderOrbOdds() {
+  var el = document.getElementById("orbodds"); if (el) el.innerHTML = orbOddsFor(orbNow, livePrice);
 }
 function renderGapOdds() {
   var el = document.getElementById("gapodds"), g = xLast && xLast.gap; if (!el) return;
-  if (!g || g.state === "small" || g.result) { el.innerHTML = ""; return; }
-  if (g.state === "signal" && livePrice) {
-    var hl = Math.max(0, (g.tX - Date.now() / 1000) / 3600), rn = rNow(g), c = oddsAt(ODDS.gap, hl, rn);
-    el.innerHTML = oddsHTML("Past odds from here", c[1], c[2], c[0].toLocaleString() + " past spots like this: " + hl.toFixed(1) + "h left, " + (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R.");
-  } else { var e = ODDS.gap.entry; el.innerHTML = oddsHTML("Past odds when it fires", e[1], e[2], "From " + e[0] + " past weekend gap trades."); }
+  var e = ODDS.gap.entry, en = "From " + e[0] + " past weekend gap trades.";
+  if (g && g.state === "signal" && g.result) { el.innerHTML = resultLine(g, "This weekend's result") + oddsHTML("Odds it had when it fired", e[1], e[2], en); return; }
+  if (g && g.state === "signal") {
+    var h = oddsHTML("Live · past odds when it fired", e[1], e[2], en);
+    if (livePrice) { var hl = Math.max(0, (g.tX - Date.now() / 1000) / 3600), rn = rNow(g), c = oddsAt(ODDS.gap, hl, rn);
+      h += ODDS_GAP + oddsHTML("Live · past odds from here", c[1], c[2], c[0].toLocaleString() + " past spots like this: " + hl.toFixed(1) + "h left, " + (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R."); }
+    el.innerHTML = h; return;
+  }
+  el.innerHTML = oddsHTML(g && g.state === "small" ? "No gap trade this weekend · odds when it fires" : "If it fires this weekend", e[1], e[2], en);
 }
+renderOrbOdds(); renderGapOdds();
+(function () {   // Big Move Meter: show the last reading (under 6h old) while the 30 days of history load
+  try {
+    var c = JSON.parse(localStorage.getItem("bb.meter") || "null"), el = document.getElementById("mlevel"); if (!c || Date.now() - c.t > 216e5 || histReady) return;
+    var li = 0; METER_CAL.levels.forEach(function (L, i) { if (L.level === c.level) li = i; });
+    el.textContent = c.level.toUpperCase(); el.className = "dir " + (li >= 3 ? "wait" : li >= 2 ? "long" : "short");
+    document.getElementById("mchance").textContent = (+c.chance).toFixed(1) + "% chance";
+    document.getElementById("mnorm").textContent = "normal " + METER_CAL.base.toFixed(1) + "% · last check";
+    document.getElementById("meterupd").textContent = "last check " + new Date(c.at * 1000).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) + ", updating…";
+  } catch (e) {}
+})();
 function showNow() {   // BTC card's Now row follows the ticker every 10 s
   var pe = document.getElementById("orbnowp"), re = document.getElementById("orbnowr"), o = orbLast;
   if (!pe || !re || !o || !livePrice) return;
