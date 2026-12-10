@@ -97,7 +97,7 @@ th{color:var(--dim);font-weight:500}
 (function () {
   "use strict";
   var DAYS = window.PRACTICE_DAYS || [];
-  var FEE = 0.00015, KEY = "practice_btc_v1";
+  var FEE = 0.0003, KEY = "practice_btc_v1";
   var $ = function (id) { return document.getElementById(id); };
   var store = { get: function () { try { return JSON.parse(localStorage.getItem(KEY)) || { log: [] }; } catch (e) { return { log: [] }; } },
                 set: function (v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} } };
