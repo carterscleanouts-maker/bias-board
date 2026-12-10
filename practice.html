@@ -131,7 +131,7 @@ th{color:var(--dim);font-weight:500}
   }
 
   function start(day) {
-    stop(); clearLines();
+    stop(); clearLines(); candles.setMarkers([]);
     var t930 = day.vwap[0][0];
     var n = day.c5.findIndex(function (c) { return c[0] >= t930; });
     S = { day: day, t930: t930, n: n, pos: null, pending: null, done: false, clicks: 0, trades: [], orbShown: false };
