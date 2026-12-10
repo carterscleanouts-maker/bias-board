@@ -56,7 +56,7 @@ th{color:var(--dim);font-weight:500}
       <button id="bLong" class="gold">Long</button>
       <button id="bShort" class="blue">Short</button>
       <button id="bClose">Close trade</button>
-      <button id="bSkip">Skip day</button>
+      <button id="bSkip">Skip to end</button>
       <button id="bNew">New day</button>
     </div>
     <div class="bar"><span id="msg" class="hint">Watch the overnight, then the 8:30–9:00 CT range forms. Take the card's trade, your own, or skip.</span></div>
@@ -211,6 +211,11 @@ th{color:var(--dim);font-weight:500}
 
   function endDay() {
     if (S.done) return; stop();
+    while ((S.pos || S.pending) && S.n < S.day.c5.length) {   // an open trade still plays out: stop and target are checked on every candle left
+      var bar = S.day.c5[S.n]; S.n++;
+      if (S.pending) { openPos(S.pending, bar); S.pending = null; }
+      checkPos(bar);
+    }
     if (S.pos) { var last = S.day.c5[S.day.c5.length - 1]; exitPos(last[4], "3:00 CT close"); }
     S.n = S.day.c5.length; draw(); S.done = true;
     var a = S.day.answer, tr = S.trades[0] || null, m = match(S.day, tr);
