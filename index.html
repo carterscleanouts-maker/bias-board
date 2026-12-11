@@ -113,6 +113,30 @@
     .grid.one { grid-template-rows:75vh; }
     .chips .k, header .tag { display:none; }
   }
+  .tdy { color:var(--blue); text-decoration:none; font-size:12px; border:1px solid var(--line); border-radius:6px; padding:3px 9px; }
+  /* phone (Carter trades from his phone): cards first, one 15m chart under them, the page scrolls */
+  @media (max-width: 700px) {
+    html, body { height:auto; }
+    body { font-size:14px; }
+    header { height:auto; flex-wrap:wrap; gap:6px 10px; padding:8px 12px; position:sticky; top:0; z-index:20; background:var(--bg); white-space:normal; }
+    header .now { font-size:12px; flex-basis:100%; order:3; }
+    .chips { order:4; flex-basis:100%; margin-left:0; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+    .chips::-webkit-scrollbar { display:none; }
+    .chip { flex:none; }
+    #layoutbtns, .btns:has(#panelbtn) { display:none; }
+    .tdy { margin-left:auto; padding:7px 12px; font-size:14px; }
+    .app, .app.nopanel { display:flex; flex-direction:column; height:auto; }
+    .app .side, .app.nopanel .side { display:flex; order:-1; overflow:visible; font-size:14px; }
+    .card { padding:14px 16px; }
+    .card h3, .odds .ot, .p5 .ot, .xhead { font-size:12px; }
+    .how, .p5 li, .ob, .rgnote, .warn, .note, details.more > summary { font-size:13.5px; }
+    details.sec > summary { padding:14px 16px; font-size:12px; }
+    .size input, #orbrisk { font-size:16px; padding:6px 8px; width:84px; }
+    .p5 .btns button, .btns button { min-height:40px; padding:6px 14px; font-size:14px; }
+    .grid, .grid.focus, .grid.quad, .grid.one { display:block; }
+    .grid .cell:not(.main) { display:none; }
+    .grid .cell.main { height:65vh; }
+  }
   @media (prefers-reduced-motion: reduce) { .bar i { transition:none; } }
   .xhead { padding:8px 12px 2px; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:600; }
   .xhead span { cursor:help; letter-spacing:0; }
@@ -137,6 +161,7 @@
     <span class="chip" title="Bias plan: untested" hidden><span class="k">Bias</span><b id="x-bias" class="dir wait">…</b><span class="s" id="x-biass"></span></span>
     <span class="chip" title="Big move meter: how likely a ~3% move is in the next 4h"><span class="k">Move</span><b id="x-move" class="dir wait">…</b><span class="s" id="x-moves"></span></span>
   </div>
+  <a class="tdy" href="https://app.tradeifyperps.co/perps?market=BTCUSD" target="_blank" rel="noopener" title="Open Tradeify Perps (BTC)">Tradeify ↗</a>
   <div class="btns" id="layoutbtns">
     <button data-l="focus" title="One big chart plus three small">Focus</button>
     <button data-l="quad" title="Four equal charts">Grid</button>
@@ -259,9 +284,12 @@ function tvChart(id, interval, studies, main) {
     }
   });
 }
-tvChart("c1", "D",   [{ id: "MAExp@tv-basicstudies", inputs: { length: 21 } }]);
-tvChart("c2", "240", [{ id: "MAExp@tv-basicstudies", inputs: { length: 21 } }]);
-tvChart("c3", "60",  ["VWAP@tv-basicstudies"]);
+var PHONE = window.matchMedia("(max-width: 700px)").matches;
+if (!PHONE) {
+  tvChart("c1", "D",   [{ id: "MAExp@tv-basicstudies", inputs: { length: 21 } }]);
+  tvChart("c2", "240", [{ id: "MAExp@tv-basicstudies", inputs: { length: 21 } }]);
+  tvChart("c3", "60",  ["VWAP@tv-basicstudies"]);
+}
 tvChart("c4", "15",  ["VWAP@tv-basicstudies"], true);
 
 /* ---------- news calendar (US, medium + high importance), loaded the first time its section opens ---------- */
@@ -666,7 +694,7 @@ function renderOrb() {
   else if (o.state === "watching") {
     dir.textContent = "WATCH"; dir.className = "dir wait"; sub.textContent = "until " + ct(o.tNoon);
     msg.innerHTML = "No signal yet. It triggers only if a 15m candle <b>closes</b> above <b style='color:#fff'>" + fmt(o.hi) + "</b> (long) or below <b style='color:#fff'>" + fmt(o.lo) + "</b> (short), with volume 1.5x normal. A wick through doesn't count.";
-    plan.innerHTML = '<span class="n">Range high</span><span class="p">' + fmt(o.hi) + '</span><span class="r">long above</span><span class="n">Range low</span><span class="p">' + fmt(o.lo) + '</span><span class="r">short below</span>';
+    plan.innerHTML = '<span class="n">Range high</span><span class="p">' + fmt(o.hi) + '</span><span class="r">long above</span><span></span><span class="n">Range low</span><span class="p">' + fmt(o.lo) + '</span><span class="r">short below</span><span></span>';
   }
   else if (o.state === "novol") { dir.textContent = "NO TRADE"; dir.className = "dir wait"; sub.textContent = "today"; msg.textContent = "Price closed " + (o.side > 0 ? "above" : "below") + " the range at " + ct(o.breakT + 900) + ", but volume was only " + o.rvol.toFixed(1) + "x normal (needs 1.5x). Skip the day: no second try."; }
   else if (o.state === "nobreak") { dir.textContent = "NO TRADE"; dir.className = "dir wait"; sub.textContent = "today"; msg.textContent = "No 15m close outside " + fmt(o.lo) + "–" + fmt(o.hi) + " by noon New York. Done for the day."; }
