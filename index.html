@@ -118,6 +118,11 @@
   .xhead span { cursor:help; letter-spacing:0; }
   .xcard { padding-top:7px; padding-bottom:7px; }
   .xcard .signal { margin-bottom:0; }
+  .p5 { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
+  .p5 .ot { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin-bottom:6px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .p5 .btns { display:inline-flex; }
+  .p5 ul { list-style:none; margin-top:6px; } .p5 li { color:var(--muted); font-size:11.5px; padding:2px 0 2px 12px; position:relative; }
+  .p5 li::before { content:"·"; position:absolute; left:3px; color:var(--dim); } .p5 li b { color:var(--text); font-weight:600; }
   .xplan { margin-top:6px; } .xplan:empty, .xsize:empty, .xmsg:empty { display:none; }
 </style>
 </head>
@@ -128,7 +133,6 @@
   <span class="now" id="session"></span>
   <div class="chips">
     <span class="chip" title="Opening range: the tested signal"><span class="k">Opening range</span><b id="x-orb" class="dir wait">…</b><span class="s" id="x-orbs"></span></span>
-    <span class="chip" title="ETH opening range: same rules on ETH"><span class="k">ETH</span><b id="x-eth" class="dir wait">…</b><span class="s" id="x-eths"></span></span>
     <span class="chip" title="Weekend gap: the extra tested trade"><span class="k">Gap</span><b id="x-ext" class="dir wait">…</b><span class="s" id="x-exts"></span></span>
     <span class="chip" title="Bias plan: untested" hidden><span class="k">Bias</span><b id="x-bias" class="dir wait">…</b><span class="s" id="x-biass"></span></span>
     <span class="chip" title="Big move meter: how likely a ~3% move is in the next 4h"><span class="k">Move</span><b id="x-move" class="dir wait">…</b><span class="s" id="x-moves"></span></span>
@@ -158,8 +162,19 @@
       <div class="rgnote" id="orbrgnote"></div>
       <div class="size" id="orbsize">Risk $<input id="orbrisk" type="number" min="5" step="5" value="40"> →
         <b id="orbqty">–</b><span id="orbrest"> · <b id="orbnot">–</b> · <b id="orblev">–</b></span></div>
+      <div class="p5" id="p5">
+        <div class="ot">Your 5K plan <span class="btns" id="p5btns"><button data-r="60" title="Sets Risk $ to 60">Careful $60</button><button data-r="150" title="Sets Risk $ to 150">Swing $150</button></span></div>
+        <div class="how" id="p5note"></div>
+        <ul>
+          <li><b>Stop</b> at the other side of the range, never tighter. Size = risk ÷ stop (the box above does it).</li>
+          <li><b>Don't close by hand.</b> Target 3R, or out at 3 PM CT.</li>
+          <li><b>Skip FOMC days</b> (it lost −0.49R a trade on them). Fed days show in News today.</li>
+          <li><b>7 days with no trade</b> breaches the account. The card can go 7–8 days quiet.</li>
+          <li>Optional: breakeven at +1R (fewer fails, slower) or at +2R (about the same as the card).</li>
+        </ul>
+      </div>
       <details class="more" data-k="orbrules"><summary>Rules</summary>
-        <div class="how">Weekdays. Range = 9:30–10:00 New York (8:30–9:00 CT). Signal = first 15m <b>close</b> outside it before noon, with volume 1.5x normal. Stop: other side of the range. Target: 3x. Out by 4 PM. Seven years tested: about +0.16R a trade, about half the trades lose.</div>
+        <div class="how">Weekdays. Range = 9:30–10:00 New York (8:30–9:00 CT). Signal = first 15m <b>close</b> outside it before noon, with volume 1.5x normal. Stop: other side of the range. Target: 3x. Out by 4 PM NY (3 PM CT). Seven years at the real 0.030% fee: about +0.14R a trade (score 3.86), about half the trades lose. Skip FOMC days.</div>
       </details>
     </div>
 
@@ -172,7 +187,7 @@
         <div class="how">Same rules as the BTC card, on ETH-USD: range 8:30–9:00 CT, first 15m <b>close</b> outside it before 11 AM CT with volume 1.5x normal, stop at the other side, target 3x, out by 3 PM CT. Never used to build the rules: on ETH Dec 2019–Dec 2026 it made +0.17R a trade, score 4.47, up all 7 years. Uses the same Risk $ as the BTC card. BTC and ETH often break the same way, so on days both fire, two stops can land together.</div>
       </details>
     </div>
-    <div class="xhead">Extra tested trade <span title="Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone on all three tests (seen BTC 2019–26, unseen BTC 2016–19, unseen ETH 2019–26). The gap trade is out by 8:25 AM CT Monday, before the opening range.">ⓘ</span></div>
+    <div class="xhead">Extra tested trade <span title="Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone (seen BTC 2019–26 and unseen BTC 2016–19). The gap trade is out by 8:25 AM CT Monday, before the opening range.">ⓘ</span></div>
     <div class="card xcard" id="xgap">
       <h3>Weekend gap <span class="xwhen"></span></h3>
       <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
@@ -213,7 +228,7 @@
       <div class="body"><ul class="check" id="check"></ul><div class="cleared" id="cleared">Not cleared yet</div></div></details>
     <details class="sec" data-k="cal"><summary>News today <span>US</span></summary><div class="body"><div id="cal"></div></div></details>
     <details class="sec" data-k="about"><summary>About</summary><div class="body note">
-      The Opening range card is the only tested signal on this board (score 4.67 over seven years, +0.17R a trade).
+      The Opening range card is the only setup that passed both the luck bar and an unseen-years exam (score 3.86 over seven years at the real 0.030% fee, +0.14R a trade). About 2,000 other versions on BTC, Nasdaq, ES, gold, EURUSD and USDJPY didn't.
       Levels come from Coinbase BTC-USD, so they can sit a few dollars from Tradeify's price. Tradeify's day resets 4:45 PM New York.
       This tests rules on past prices. It isn't advice.</div></details>
   </aside>
@@ -475,7 +490,7 @@ var ITEMS = [
   "The Opening range card shows a fresh BULLISH or BEARISH signal (9:00–11:00 CT)",
   "Entering right after the signal candle closes, not chasing later",
   "Stop (other side of the range) and 3R target are set in Tradeify before I enter",
-  "Risk is $50 or less, so one loss can't hit the $150 daily limit"
+  "Risk fits my plan: Careful $60, or Swing $150 at most (one $150 loss ends the day)"
 ];
 function dayKey() { var p = nyParts(Date.now()); return "bb-check-" + p.y + "-" + p.m + "-" + p.d; }
 function loadChecks() { try { return JSON.parse(localStorage.getItem(dayKey())) || []; } catch (e) { return []; } }
@@ -495,7 +510,7 @@ function updateCleared() {
   var boxes = document.querySelectorAll("#check input"), all = boxes.length && Array.prototype.every.call(boxes, function (b) { return b.checked; });
   var el = document.getElementById("cleared"), risk = +document.getElementById("orbrisk").value || 0, o = orbLast;
   if (!o || o.result) { el.textContent = "No open opening range signal right now"; el.className = "cleared"; return; }
-  if (risk > 50) { el.textContent = "Risk is over $50: lower it first"; el.className = "cleared"; return; }
+  if (risk > 150) { el.textContent = "Risk is over the $150 daily limit: lower it first"; el.className = "cleared"; return; }
   el.textContent = all ? "Cleared to take the " + (o.side > 0 ? "bullish" : "bearish") + " opening range trade" : "Tick every box first";
   el.className = "cleared" + (all ? " ok" : "");
 }
@@ -803,6 +818,20 @@ function orbSize() {
   try { localStorage.setItem("bb.orbRisk", String(risk)); } catch (e) {}
 }
 try { var _r = localStorage.getItem("bb.orbRisk"); if (_r) document.getElementById("orbrisk").value = _r; } catch (e) {}
+/* ---------- your 5K plan (numbers: xyz/coordinator/odds_REPORT.md, xyz/s23_accounts/riskup.log, 0.030% fee) ---------- */
+var P5 = {
+  60: "Past odds to pass: <b style='color:#fff'>76%</b> pass, 16% fail, about 72 days. With breakeven at +1R plus the gap trade: 84% / 8% / 65 days. Older sim, so a bit high.",
+  150: "One loss uses the whole $150 day. When an eval fails, buy another; once funded, keep $1,000 in and withdraw above it. Typical year <b style='color:#fff'>+$2,757</b> after eval costs, 92% of years up, about 7 evals, about $550 cash in a bad case."
+};
+function p5paint() {
+  var r = +document.getElementById("orbrisk").value || 0, k = r === 60 ? 60 : r === 150 ? 150 : null;
+  Array.prototype.forEach.call(document.querySelectorAll("#p5btns button"), function (b) { b.classList.toggle("on", +b.dataset.r === k); });
+  document.getElementById("p5note").innerHTML = k ? P5[k] : "Pick a plan to set Risk $. Now $" + r + ", which isn't one of the tested plans.";
+}
+Array.prototype.forEach.call(document.querySelectorAll("#p5btns button"), function (b) {
+  b.addEventListener("click", function () { document.getElementById("orbrisk").value = b.dataset.r; document.getElementById("orbrisk").dispatchEvent(new Event("input")); });
+});
+document.getElementById("orbrisk").addEventListener("input", p5paint); p5paint();
 document.getElementById("orbrisk").addEventListener("input", function () { orbSize(); updateCleared(); try { renderExtra(); renderEth(); } catch (e) {} });
 /* ---------- ETH opening range: same rules as the BTC card, on Coinbase ETH-USD 15m candles ---------- */
 var ETH_API = "https://api.exchange.coinbase.com/products/ETH-USD/", ethHist = [], ethPrice = null, ethLast = null;
@@ -943,7 +972,7 @@ function showNow() {   // BTC card's Now row follows the ticker every 10 s
   var r = (livePrice - o.entry) * o.side / o.R; pe.textContent = fmt(livePrice); re.textContent = (r >= 0 ? "+" : "") + r.toFixed(2) + "R";
 }
 refresh(); setInterval(refresh, 60000); setInterval(pollTicker, 10000);
-loadEth(); setInterval(loadEth, 60000); setInterval(pollEth, 10000);
+/* ETH card off (Carter 2026-12-10: no ETH) */
 loadHistory().then(function () { renderMeter(); renderOrb(); }).catch(function (e) { document.getElementById("meterupd").innerHTML = '<span class="err">history load failed, retrying</span>'; console.error(e); setTimeout(function () { loadHistory().then(renderMeter); }, 15000); });
 </script>
 <script>
