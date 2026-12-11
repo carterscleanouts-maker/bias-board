@@ -86,6 +86,14 @@
   .size { display:flex; align-items:center; gap:5px; margin-top:8px; color:var(--muted); font-size:11.5px; white-space:nowrap; }
   .size input { width:48px; background:#0E1117; border:1px solid var(--line); color:#fff; border-radius:4px; padding:3px 6px; font:inherit; }
   .size b { color:#fff; font-weight:600; }
+  .tpsl { margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; }
+  .tpsl .ot { font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--dim); margin-bottom:6px; }
+  .tpsl .tg { display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,1fr); gap:6px 8px; align-items:center; font-variant-numeric:tabular-nums; }
+  .tpsl .n { color:var(--muted); font-size:11.5px; }
+  .tpsl .cp { background:#1E2230; border:1px solid var(--line); color:#fff; font:inherit; font-weight:600; font-size:13px; padding:5px 8px; border-radius:5px; cursor:pointer; text-align:left; min-height:30px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tpsl .cp:hover { border-color:var(--dim); }
+  .tpsl .cp small { color:var(--muted); font-weight:400; font-size:10.5px; margin-left:4px; }
+  .tpsl .cp:disabled { color:var(--dim); cursor:default; }
 
   .levels { list-style:none; display:grid; gap:3px; font-variant-numeric:tabular-nums; }
   .levels li { display:grid; grid-template-columns:1fr auto 74px; gap:8px; }
@@ -132,6 +140,8 @@
     .how, .p5 li, .ob, .rgnote, .warn, .note, details.more > summary { font-size:13.5px; }
     details.sec > summary { padding:14px 16px; font-size:12px; }
     .size input, #orbrisk { font-size:16px; padding:6px 8px; width:84px; }
+    .tpsl .cp { font-size:16px; min-height:44px; } .tpsl .n { font-size:14px; }
+    .size { flex-wrap:wrap; white-space:normal; }
     .p5 .btns button, .btns button { min-height:40px; padding:6px 14px; font-size:14px; }
     .grid, .grid.focus, .grid.quad, .grid.one { display:block; }
     .grid .cell:not(.main) { display:none; }
@@ -187,6 +197,15 @@
       <div class="rgnote" id="orbrgnote"></div>
       <div class="size" id="orbsize">Risk $<input id="orbrisk" type="number" min="5" step="5" value="40"> →
         <b id="orbqty">–</b><span id="orbrest"> · <b id="orbnot">–</b> · <b id="orblev">–</b></span></div>
+      <div class="tpsl" id="orbtpsl">
+        <div class="ot">Tradeify TP/SL · tap to copy</div>
+        <div class="tg">
+          <span></span><span class="n">P&amp;L</span><span class="n">% change</span>
+          <span class="n">TP</span><button class="cp" id="tpU"></button><button class="cp" id="tpP"></button>
+          <span class="n">SL</span><button class="cp" id="slU"></button><button class="cp" id="slP"></button>
+        </div>
+        <div class="how" id="tpslnote"></div>
+      </div>
       <div class="p5" id="p5">
         <div class="ot">Your 5K plan <span class="btns" id="p5btns"><button data-r="60" title="Sets Risk $ to 60">Careful $60</button><button data-r="150" title="Sets Risk $ to 150">Swing $150</button></span></div>
         <div class="how" id="p5note"></div>
@@ -628,7 +647,10 @@ var orbLast = null, orbNow = null, livePrice = null, meterSwing = null, lastChar
 function orbLines() {
   var o = orbNow; if (!o || o.hi == null) return [];
   var a = [{ price: o.hi, color: "#5B8DEF", title: "Range H", style: 0 }, { price: o.lo, color: "#5B8DEF", title: "Range L", style: 0 }];
-  if (o.state === "signal") a.push({ price: o.entry, color: "#D1D4DC", title: "entry", style: 0 }, { price: o.stop, color: "#C07A86", title: "stop", style: 0 }, { price: o.tp, color: "#7FB7A4", title: "target", style: 0 });
+  if (o.state === "signal") {
+    var rk = Math.max(0, +document.getElementById("orbrisk").value || 0), pc = o.R / o.entry * 100;
+    a.push({ price: o.entry, color: "#D1D4DC", title: "entry", style: 0 }, { price: o.stop, color: "#C07A86", title: "stop −$" + Math.round(rk) + " · " + pc.toFixed(2) + "%", style: 0 }, { price: o.tp, color: "#7FB7A4", title: "target +$" + Math.round(3 * rk) + " · " + (3 * pc).toFixed(2) + "%", style: 0 });
+  }
   return a;
 }
 /* Is a level inside the Big Move Meter's next-4h range, measured from the live price? */
@@ -836,7 +858,28 @@ function renderExtra() {             // only the weekend gap is left (score 3.2)
   if (g.state === "signal" && !g.result) { chip.textContent = g.side > 0 ? "BULLISH" : "BEARISH"; chip.className = "dir " + (g.side > 0 ? "long" : "short"); cs.textContent = ""; }
   else { chip.className = "dir wait"; chip.textContent = g.state === "off" ? "OFF" : g.state === "small" ? "NO TRADE" : g.result ? "DONE" : "WAIT"; cs.textContent = g.state === "off" ? "Sun 5 PM CT" : ""; }
 }
+function tpslPaint() {
+  var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), o = orbLast, pct = o ? o.R / o.entry * 100 : null;
+  var set = function (id, txt, copy, sub) { var b = document.getElementById(id); b.dataset.copy = copy == null ? "" : copy; b.disabled = copy == null; b.innerHTML = txt + (sub ? "<small>" + sub + "</small>" : ""); };
+  set("tpU", "+$" + Math.round(3 * risk), String(Math.round(3 * risk)), "3R");
+  set("slU", "−$" + Math.round(risk), String(Math.round(risk)), "1R");
+  set("tpP", pct == null ? "–" : (3 * pct).toFixed(2) + "%", pct == null ? null : (3 * pct).toFixed(2));
+  set("slP", pct == null ? "–" : pct.toFixed(2) + "%", pct == null ? null : pct.toFixed(2));
+  var fee = o ? risk / o.R * o.entry * 0.0006 : 0;
+  document.getElementById("tpslnote").innerHTML = !o
+    ? "P&amp;L is your Risk $ and 3x it. % shows when a signal fires (it depends on the stop)."
+    : "Use the size above or P&amp;L stops land in the wrong place. % works at any size. Both count from your fill, so fill near " + fmt(o.entry) + ". Fees add about $" + fee.toFixed(2) + ".";
+}
+document.querySelectorAll("#orbtpsl .cp").forEach(function (b) {
+  b.addEventListener("click", function () {
+    var v = b.dataset.copy; if (!v) return;
+    var done = function () { b.textContent = "copied " + v; setTimeout(function () { tpslPaint(); }, 1200); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(done, function () { prompt("Copy:", v); });
+    else prompt("Copy:", v);
+  });
+});
 function orbSize() {
+  tpslPaint();
   document.getElementById("orbrest").hidden = !orbLast;
   if (!orbLast) { document.getElementById("orbqty").textContent = "size shows when a signal fires"; document.getElementById("orbnot").textContent = document.getElementById("orblev").textContent = "–"; try { localStorage.setItem("bb.orbRisk", String(Math.max(0, +document.getElementById("orbrisk").value || 0))); } catch (e) {} return; }
   var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / orbLast.R, notional = qty * orbLast.entry, lev = notional / 5000;
