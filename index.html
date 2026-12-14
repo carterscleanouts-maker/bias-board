@@ -158,6 +158,96 @@
   .p5 ul { list-style:none; margin-top:6px; } .p5 li { color:var(--muted); font-size:11.5px; padding:2px 0 2px 12px; position:relative; }
   .p5 li::before { content:"·"; position:absolute; left:3px; color:var(--dim); } .p5 li b { color:var(--text); font-weight:600; }
   .xplan { margin-top:6px; } .xplan:empty, .xsize:empty, .xmsg:empty { display:none; }
+
+  /* ---------- round cards (2026-12-13, Carter: "looks like a terminal"): Tradeify-style floating cards, pills, tiles ---------- */
+  :root { --bg:#0B0B12; --panel:#0F0F17; --card:#15151F; --line:rgba(255,255,255,.07); --tile:rgba(255,255,255,.035); --violet:#8B7BFF; --muted:#9096A3; }
+  header { background:var(--bg); }
+  .chip { border-radius:999px; padding:4px 12px; background:var(--card); }
+  .tdy { border-radius:999px; padding:4px 12px; color:#fff; background:rgba(139,123,255,.16); border-color:rgba(139,123,255,.35); }
+  .btns { border-radius:999px; padding:3px; background:var(--card); }
+  .btns button { border-radius:999px; padding:3px 11px; }
+  .btns button.on { background:rgba(139,123,255,.22); color:#fff; }
+  .app { grid-template-columns:1fr 320px; }
+  .side { background:var(--panel); padding:10px; gap:10px; font-size:12.5px; }
+  .side > .card, .side > details.sec {
+    flex:none; border:1px solid var(--line); border-radius:16px; padding:14px;
+    background:linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.01)), var(--card);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 6px 18px rgba(0,0,0,.25);
+  }
+  .side > details.sec { padding:0; }
+  .xcard { padding-top:14px; padding-bottom:14px; }
+  .card h3 { font-size:13.5px; letter-spacing:0; text-transform:none; color:#fff; font-weight:600; margin-bottom:10px; align-items:center; }
+  .card h3 .meta { display:inline-flex; align-items:center; gap:6px; color:var(--muted); font-size:11.5px; font-weight:400; }
+  .pill { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:600; background:rgba(139,123,255,.16); color:#C9C1FF; border:1px solid rgba(139,123,255,.3); cursor:default; }
+  .pill.x { background:rgba(255,255,255,.05); color:var(--muted); border-color:var(--line); }
+  .signal { align-items:center; gap:6px 10px; }
+  .signal .dir { font-size:15px; letter-spacing:.03em; padding:5px 12px; border-radius:999px; background:rgba(212,166,87,.13); border:1px solid rgba(212,166,87,.28); }
+  .signal .dir.long { background:rgba(91,141,239,.15); border-color:rgba(91,141,239,.35); }
+  .signal .dir.short { background:rgba(107,114,128,.18); border-color:rgba(154,161,173,.3); }
+  .signal .agree { font-size:12.5px; color:var(--text); }
+  .how { line-height:1.5; margin-top:10px; }
+  .card .plan { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .tile { background:var(--tile); border:1px solid var(--line); border-radius:12px; padding:9px 10px; min-width:0; }
+  .tile .tl { color:var(--muted); font-size:11px; }
+  .tile .tv { color:#fff; font-weight:650; font-size:15.5px; font-variant-numeric:tabular-nums; margin-top:1px; }
+  .tile .ts { color:var(--muted); font-size:11px; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .tile .rg { display:inline-block; margin-top:6px; padding:1px 7px; border-radius:999px; font-size:10.5px; text-align:left; background:rgba(255,255,255,.05); }
+  .tile .rg:empty { display:none; }
+  .tile .rg.in { background:rgba(91,141,239,.14); } .tile .rg.edge { background:rgba(212,166,87,.13); }
+  .tile.now { border-color:rgba(139,123,255,.3); }
+  .rgnote { margin-top:8px; }
+  .odds { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
+  .odds .ot, .tpsl .ot, .p5 .ot { font-size:12px; letter-spacing:0; text-transform:none; color:#fff; font-weight:600; margin-bottom:8px; }
+  .ob { grid-template-columns:86px 1fr 40px; font-size:12px; margin:6px 0; }
+  .ob .tr { height:8px; border-radius:999px; background:rgba(255,255,255,.06); } .ob .tr i { border-radius:999px; }
+  .odds .on { line-height:1.45; margin-top:6px; }
+  .size { margin-top:14px; gap:6px; flex-wrap:wrap; white-space:normal; color:var(--muted); font-size:12px; }
+  .size input { width:64px; border-radius:999px; padding:5px 10px; background:rgba(255,255,255,.04); border:1px solid var(--line); text-align:center; font-weight:600; }
+  .size input:focus { outline:none; border-color:var(--violet); box-shadow:0 0 0 3px rgba(139,123,255,.2); }
+  .size b { display:inline-block; padding:3px 9px; border-radius:999px; background:var(--tile); border:1px solid var(--line); color:#fff; font-weight:600; font-variant-numeric:tabular-nums; }
+  .size .sn { flex-basis:100%; color:var(--amber); font-size:11.5px; }
+  .size .sn:empty { display:none; }
+  .size b.wait { background:none; border:0; padding:0; color:var(--muted); font-weight:400; }
+  .size { gap:5px; } .size b:not(.wait) { padding:3px 8px; font-size:12px; }
+  .p5 .ot { white-space:nowrap; } .p5 .btns button { padding:3px 9px; font-size:11.5px; min-height:22px; }
+  .card h3 > span { color:var(--muted); font-size:11.5px; }
+  .card h3 .pill { font-size:10.5px; font-weight:600; color:#C9C1FF; } .card h3 .pill.x { color:var(--muted); cursor:help; }
+  .tpsl { margin-top:14px; padding:12px; border-radius:14px; border:1px solid var(--line); background:rgba(255,255,255,.02); }
+  .tpsl .tg { gap:8px; }
+  .tpsl .cp { border-radius:10px; background:var(--tile); border:1px solid var(--line); min-height:36px; padding:6px 10px; font-size:14px;
+    transition:transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+  .tpsl .cp:hover:not(:disabled) { border-color:rgba(139,123,255,.5); transform:translateY(-1px); box-shadow:0 4px 12px rgba(0,0,0,.3); }
+  .p5 { margin-top:14px; padding-top:12px; }
+  .p5 .btns button { padding:4px 12px; transition:transform .15s ease, background-color .15s ease; }
+  .p5 .btns button:hover { transform:translateY(-1px); }
+  .p5 ul { margin-top:8px; display:grid; gap:6px; }
+  .p5 li { font-size:12px; line-height:1.45; padding:0 0 0 16px; }
+  .p5 li::before { content:""; top:7px; left:3px; width:5px; height:5px; border-radius:999px; background:var(--violet); opacity:.8; }
+  details.more { margin-top:12px; }
+  details.more > summary { display:inline-flex; padding:4px 11px; border-radius:999px; background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--muted); font-size:11.5px; }
+  details.more > summary::before { content:"▸\00a0"; } details.more[open] > summary::before { content:"▾\00a0"; }
+  details.sec { border-bottom:0; }
+  details.sec > summary { padding:13px 14px; font-size:13px; letter-spacing:0; text-transform:none; color:#fff; align-items:center; }
+  details.sec > summary::before { content:"›"; display:inline-block; width:12px; color:var(--muted); font-size:16px; line-height:1; transition:transform .15s ease; }
+  details.sec[open] > summary::before { content:"›"; transform:rotate(90deg); }
+  details.sec > summary span { font-size:11.5px; color:var(--muted); }
+  details.sec > .body { padding:0 14px 14px; }
+  .mbar { gap:4px; } .mbar i { height:8px; border-radius:999px; background:rgba(255,255,255,.06); }
+  .warn { font-size:12px; }
+  @media (max-width: 1000px) { .app, .app.nopanel { grid-template-columns:1fr; } }
+  @media (max-width: 700px) {
+    .side { padding:12px; gap:12px; font-size:14px; }
+    .side > .card { padding:16px; }
+    .card h3 { font-size:15px; } .odds .ot, .tpsl .ot, .p5 .ot { font-size:14px; }
+    .tile .tv { font-size:17px; } .tile .tl, .tile .ts { font-size:12.5px; }
+    .signal .dir { font-size:17px; }
+    .size input, #orbrisk { width:84px; font-size:16px; padding:8px 12px; }
+    .tpsl .cp { min-height:44px; font-size:16px; }
+    .p5 .btns button { min-height:40px; padding:6px 14px; font-size:14px; } .size b:not(.wait) { font-size:14px; padding:5px 11px; }
+    details.more > summary { padding:8px 14px; font-size:13.5px; }
+    details.sec > summary { padding:16px; font-size:14px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .tpsl .cp, .p5 .btns button, details.sec > summary::before { transition:none; } .tpsl .cp:hover, .p5 .btns button:hover { transform:none; } }
 </style>
 </head>
 <body>
@@ -189,14 +279,14 @@
 
   <aside class="side">
     <div class="card" id="orbcard">
-      <h3>Opening range · tested <span id="orbupd">loading…</span></h3>
+      <h3>Opening range <span class="meta"><span class="pill" title="Passed the luck bar and an unseen-years exam (score 3.86 over seven years at the real fee)">Tested</span><span id="orbupd">loading…</span></span></h3>
       <div class="signal"><span class="dir wait" id="orbdir">…</span><span class="agree" id="orbsub"></span></div>
       <div class="how" id="orbmsg"></div>
-      <div class="plan" id="orbplan" style="margin-top:6px"></div>
-      <div class="odds" id="orbodds"></div>
+      <div class="plan" id="orbplan"></div>
       <div class="rgnote" id="orbrgnote"></div>
+      <div class="odds" id="orbodds"></div>
       <div class="size" id="orbsize">Risk $<input id="orbrisk" type="number" min="5" step="5" value="40"> →
-        <b id="orbqty">–</b><span id="orbrest"> · <b id="orbnot">–</b> · <b id="orblev">–</b></span></div>
+        <b id="orbqty">–</b><span id="orbrest" style="display:contents"><b id="orbnot">–</b><b id="orblev">–</b></span><span class="sn" id="orbsn"></span></div>
       <div class="tpsl" id="orbtpsl">
         <div class="ot">Tradeify TP/SL · tap to copy</div>
         <div class="tg">
@@ -232,11 +322,29 @@
         <div class="how">Same rules as the BTC card, on ETH-USD: range 8:30–9:00 CT, first 15m <b>close</b> outside it before 11 AM CT with volume 1.5x normal, stop at the other side, target 3x, out by 3 PM CT. Never used to build the rules: on ETH Dec 2019–Dec 2026 it made +0.17R a trade, score 4.47, up all 7 years. Uses the same Risk $ as the BTC card. BTC and ETH often break the same way, so on days both fire, two stops can land together.</div>
       </details>
     </div>
-    <div class="xhead">Extra tested trade <span title="Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone (seen BTC 2019–26 and unseen BTC 2016–19). The gap trade is out by 8:25 AM CT Monday, before the opening range.">ⓘ</span></div>
     <div class="card xcard" id="xgap">
-      <h3>Weekend gap <span class="xwhen"></span></h3>
+      <h3>Weekend gap <span class="meta"><span class="pill x" title="Extra tested trade. Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone (seen BTC 2019–26 and unseen BTC 2016–19). The gap trade is out by 8:25 AM CT Monday, before the opening range.">Extra ⓘ</span><span class="xwhen"></span></span></h3>
       <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
       <div class="how xmsg"></div><div class="plan xplan"></div><div class="odds" id="gapodds"></div><div class="size xsize"></div>
+      <div class="tpsl" id="gaptpsl">
+        <div class="ot">Tradeify TP/SL · tap to copy</div>
+        <div class="tg">
+          <span></span><span class="n">P&amp;L</span><span class="n">% change</span>
+          <span class="n">TP</span><button class="cp" id="gtpU"></button><button class="cp" id="gtpP"></button>
+          <span class="n">SL</span><button class="cp" id="gslU"></button><button class="cp" id="gslP"></button>
+        </div>
+        <div class="how" id="gtpslnote"></div>
+      </div>
+      <div class="p5">
+        <div class="ot">How to trade it</div>
+        <ul>
+          <li><b>Only on a real gap:</b> Sunday's 5 PM CT close 0.5% or more from Friday's 4 PM CT close. Trade the gap's direction at market.</li>
+          <li><b>Stop</b> = the gap size. Size = risk ÷ stop (the chips above do it).</li>
+          <li><b>Don't close by hand.</b> Target 1x the gap (1R), or out at Mon 8:25 AM CT.</li>
+          <li><b>One trade at a time.</b> It's out before the opening range forms.</li>
+          <li><b>Keep it under 5x.</b> The weekend 5x window may still be on at 5 PM CT Sunday.</li>
+        </ul>
+      </div>
       <details class="more" data-k="xgaprules"><summary>Rules</summary>
         <div class="how">Sunday at 5 PM CT, compare BTC's 15m close with Friday's 4 PM CT close. If it's 0.5% or more away, trade in the gap's direction at market. Stop = the gap size. Target = 1x the gap. Out by 8:25 AM CT Monday. Alone: +0.17R a trade (score 3.2), the closest miss of the night.</div>
       </details>
@@ -656,6 +764,23 @@ function orbLines() {
 }
 /* Is a level inside the Big Move Meter's next-4h range, measured from the live price? */
 function rgCell(price) { return '<span class="rg" data-p="' + price + '"></span>'; }
+/* level tiles (round cards 2026-12-13): rows = [{l: label, v: value, s: sub, rg: price for the meter tag, now, id, sid}] */
+function tilesHTML(rows) {
+  return rows.map(function (r) {
+    return '<div class="tile' + (r.now ? " now" : "") + '"><div class="tl">' + r.l + '</div><div class="tv"' + (r.id ? ' id="' + r.id + '"' : "") + ">" + r.v + "</div>" +
+      (r.s ? '<div class="ts"' + (r.sid ? ' id="' + r.sid + '"' : "") + ">" + r.s + "</div>" : "") + (r.rg != null ? rgCell(r.rg) : "") + "</div>";
+  }).join("");
+}
+function levTiles(o, f, open, entryNote, tpNote, px) {   // Entry / Stop / Target / Now, same on every card
+  var rn = px && open ? (px - o.entry) * o.side / o.R : null;
+  return tilesHTML([
+    { l: "Entry", v: f(o.entry), s: entryNote },
+    { l: "Stop", v: f(o.stop), s: f(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%", rg: open ? o.stop : null },
+    { l: "Target", v: f(o.tp), s: tpNote, rg: open ? o.tp : null }
+  ].concat(rn == null ? [] : [{ l: "Now", v: f(px), s: (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R", now: true, id: o.nowId, sid: o.nowRid }]));
+}
+function rangeTiles(o, f) { return tilesHTML([{ l: "Range high", v: f(o.hi), s: "long above" }, { l: "Range low", v: f(o.lo), s: "short below" }]); }
+function levNote(lev) { return lev > 10 ? "Over 10x: lower the risk." : lev > 5 ? "Over 5x: cut or closed if a news or weekend window opens." : ""; }
 function rgNote() { return "…"; }
 function tagRanges() {
   var px = livePrice || (last && last.price), S = meterSwing;
@@ -717,7 +842,7 @@ function renderOrb() {
   else if (o.state === "watching") {
     dir.textContent = "WATCH"; dir.className = "dir wait"; sub.textContent = "until " + ct(o.tNoon);
     msg.innerHTML = "No signal yet. It triggers only if a 15m candle <b>closes</b> above <b style='color:#fff'>" + fmt(o.hi) + "</b> (long) or below <b style='color:#fff'>" + fmt(o.lo) + "</b> (short), with volume 1.5x normal. A wick through doesn't count.";
-    plan.innerHTML = '<span class="n">Range high</span><span class="p">' + fmt(o.hi) + '</span><span class="r">long above</span><span></span><span class="n">Range low</span><span class="p">' + fmt(o.lo) + '</span><span class="r">short below</span><span></span>';
+    plan.innerHTML = rangeTiles(o, fmt);
   }
   else if (o.state === "novol") { dir.textContent = "NO TRADE"; dir.className = "dir wait"; sub.textContent = "today"; msg.textContent = "Price closed " + (o.side > 0 ? "above" : "below") + " the range at " + ct(o.breakT + 900) + ", but volume was only " + o.rvol.toFixed(1) + "x normal (needs 1.5x). Skip the day: no second try."; }
   else if (o.state === "nobreak") { dir.textContent = "NO TRADE"; dir.className = "dir wait"; sub.textContent = "today"; msg.textContent = "No 15m close outside " + fmt(o.lo) + "–" + fmt(o.hi) + " by noon New York. Done for the day."; }
@@ -727,10 +852,8 @@ function renderOrb() {
     sub.textContent = open ? "signal at " + ct(o.breakT + 900) + " · volume " + o.rvol.toFixed(1) + "x" : (o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed at 4 PM");
     if (!open && o.r != null) sub.textContent += " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R";
     msg.innerHTML = open ? "Enter at market now if you're taking it. Set the stop and target in Tradeify before anything else. If neither hits, close at <b style='color:#fff'>" + ct(o.t16) + "</b>." : "Today's trade is done. One trade a day: no new entries.";
-    plan.innerHTML = '<span class="n">Entry</span><span class="p">' + fmt(o.entry) + '</span><span class="r">break close</span><span></span>' +
-      '<span class="n">Stop</span><span class="p">' + fmt(o.stop) + '</span><span class="r">' + fmt(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%</span>" + (open ? rgCell(o.stop) : "<span></span>") +
-      '<span class="n">Target</span><span class="p">' + fmt(o.tp) + '</span><span class="r">3R</span>' + (open ? rgCell(o.tp) : "<span></span>") +
-      (livePrice && open ? '<span class="n">Now</span><span class="p" id="orbnowp">' + fmt(livePrice) + '</span><span class="r" id="orbnowr">' + ((livePrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((livePrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
+    o.nowId = "orbnowp"; o.nowRid = "orbnowr";
+    plan.innerHTML = levTiles(o, fmt, open, "break close", "3R", livePrice);
     document.getElementById("orbrgnote").innerHTML = open ? rgNote() : "";
     orbSize();
     if (open) title = (o.side > 0 ? "▲ BULLISH" : "▼ BEARISH") + " signal · Bias Board";
@@ -822,13 +945,10 @@ function paintX(id, o, txt) {
   dir.textContent = word; dir.className = "dir " + (o.side > 0 ? "long" : "short") + " xdir";
   sub.textContent = open ? "signal at " + ctT(o.sigT) + (o.rvol ? " · volume " + o.rvol.toFixed(1) + "x" : "") : (o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed on time") + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "");
   msg.innerHTML = open ? "Enter at market now if you're taking it. Stop and target in Tradeify first. If neither hits, close at <b style='color:#fff'>" + ctD(o.tX) + "</b>." : "Done. No new entry from this setup until its next day.";
-  plan.innerHTML = '<span class="n">Entry</span><span class="p">' + fmt(o.entry) + '</span><span class="r">' + (txt.entryNote || "break close") + '</span><span></span>' +
-    '<span class="n">Stop</span><span class="p">' + fmt(o.stop) + '</span><span class="r">' + fmt(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%</span>" + (open ? rgCell(o.stop) : "<span></span>") +
-    '<span class="n">Target</span><span class="p">' + fmt(o.tp) + '</span><span class="r">' + (txt.tpNote || "3R") + '</span>' + (open ? rgCell(o.tp) : "<span></span>") +
-    (livePrice && open ? '<span class="n">Now</span><span class="p">' + fmt(livePrice) + '</span><span class="r">' + ((livePrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((livePrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
+  plan.innerHTML = levTiles(o, fmt, open, txt.entryNote || "break close", txt.tpNote || "3R", livePrice);
   if (open) {
     var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / o.R, notional = qty * o.entry, lev = notional / 5000;
-    sz.innerHTML = "Risk $" + risk + " → <b>" + qty.toFixed(4) + " BTC</b> · <b>" + fmt(notional) + "</b> · <b>" + lev.toFixed(1) + "x</b>" + (lev > 10 ? " (over 10x)" : "");
+    sz.innerHTML = "Risk $" + risk + " → <b>" + qty.toFixed(4) + " BTC</b><b>" + fmt(notional) + "</b><b>" + lev.toFixed(1) + "x</b><span class=\"sn\">" + levNote(lev) + "</span>";
   }
 }
 function renderExtra() {             // only the weekend gap is left (score 3.2); the cards under 2 were removed 2026-12-08
@@ -854,24 +974,28 @@ function renderExtra() {             // only the weekend gap is left (score 3.2)
   else if (g.state === "nodata") TG = { word: "WAIT", sub: "price feed", msg: "Candles for Friday or Sunday are missing. Check again in a minute." };
   else TG = { entryNote: "gap " + (g.gap >= 0 ? "+" : "") + g.gap.toFixed(2) + "%", tpNote: "1x gap" };
   paintX("xgap", g, TG);
-  tagRanges();
+  tagRanges(); tpslPaint();
   var chip = document.getElementById("x-ext"), cs = document.getElementById("x-exts");
   if (g.state === "signal" && !g.result) { chip.textContent = g.side > 0 ? "BULLISH" : "BEARISH"; chip.className = "dir " + (g.side > 0 ? "long" : "short"); cs.textContent = ""; }
   else { chip.className = "dir wait"; chip.textContent = g.state === "off" ? "OFF" : g.state === "small" ? "NO TRADE" : g.result ? "DONE" : "WAIT"; cs.textContent = g.state === "off" ? "Sun 5 PM CT" : ""; }
 }
-function tpslPaint() {
-  var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), o = orbLast, pct = o ? o.R / o.entry * 100 : null;
-  var set = function (id, txt, copy, sub) { var b = document.getElementById(id); b.dataset.copy = copy == null ? "" : copy; b.disabled = copy == null; b.innerHTML = txt + (sub ? "<small>" + sub + "</small>" : ""); };
-  set("tpU", "+$" + Math.round(3 * risk), String(Math.round(3 * risk)), "3R");
+function tpslBox(p, o, tpR, waitNote) {      // one Tradeify TP/SL box: ids p+"tpU" etc.; o = the open trade or null
+  var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), pct = o ? o.R / o.entry * 100 : null;
+  var set = function (id, txt, copy, sub) { var b = document.getElementById(p + id); if (!b) return; b.dataset.copy = copy == null ? "" : copy; b.disabled = copy == null; b.innerHTML = txt + (sub ? "<small>" + sub + "</small>" : ""); };
+  set("tpU", "+$" + Math.round(tpR * risk), String(Math.round(tpR * risk)), tpR + "R");
   set("slU", "−$" + Math.round(risk), String(Math.round(risk)), "1R");
-  set("tpP", pct == null ? "–" : (3 * pct).toFixed(2) + "%", pct == null ? null : (3 * pct).toFixed(2));
+  set("tpP", pct == null ? "–" : (tpR * pct).toFixed(2) + "%", pct == null ? null : (tpR * pct).toFixed(2));
   set("slP", pct == null ? "–" : pct.toFixed(2) + "%", pct == null ? null : pct.toFixed(2));
-  var fee = o ? risk / o.R * o.entry * 0.0006 : 0;
-  document.getElementById("tpslnote").innerHTML = !o
-    ? "P&amp;L is your Risk $ and 3x it. % shows when a signal fires (it depends on the stop)."
+  var fee = o ? risk / o.R * o.entry * 0.0006 : 0, note = document.getElementById(p + "tpslnote");
+  if (note) note.innerHTML = !o ? waitNote
     : "Use the size above or P&amp;L stops land in the wrong place. % works at any size. Both count from your fill, so fill near " + fmt(o.entry) + ". Fees add about $" + fee.toFixed(2) + ".";
 }
-document.querySelectorAll("#orbtpsl .cp").forEach(function (b) {
+function tpslPaint() {
+  tpslBox("", orbLast, 3, "P&amp;L is your Risk $ and 3x it. % shows when a signal fires (it depends on the stop).");
+  var g = xLast && xLast.gap;
+  tpslBox("g", g && g.state === "signal" && !g.result ? g : null, 1, "P&amp;L is your Risk $ both ways (target = 1x the gap). % shows when the gap fires.");
+}
+document.querySelectorAll(".tpsl .cp").forEach(function (b) {
   b.addEventListener("click", function () {
     var v = b.dataset.copy; if (!v) return;
     var done = function () { b.textContent = "copied " + v; setTimeout(function () { tpslPaint(); }, 1200); };
@@ -882,11 +1006,13 @@ document.querySelectorAll("#orbtpsl .cp").forEach(function (b) {
 function orbSize() {
   tpslPaint();
   document.getElementById("orbrest").hidden = !orbLast;
-  if (!orbLast) { document.getElementById("orbqty").textContent = "size shows when a signal fires"; document.getElementById("orbnot").textContent = document.getElementById("orblev").textContent = "–"; try { localStorage.setItem("bb.orbRisk", String(Math.max(0, +document.getElementById("orbrisk").value || 0))); } catch (e) {} return; }
+  var qb = document.getElementById("orbqty"); qb.classList.toggle("wait", !orbLast); document.getElementById("orbsn").textContent = "";
+  if (!orbLast) { qb.textContent = "size shows on a signal"; document.getElementById("orbnot").textContent = document.getElementById("orblev").textContent = "–"; try { localStorage.setItem("bb.orbRisk", String(Math.max(0, +document.getElementById("orbrisk").value || 0))); } catch (e) {} return; }
   var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / orbLast.R, notional = qty * orbLast.entry, lev = notional / 5000;
   document.getElementById("orbqty").textContent = qty.toFixed(4) + " BTC";
   document.getElementById("orbnot").textContent = fmt(notional);
-  document.getElementById("orblev").textContent = lev.toFixed(1) + "x" + (lev > 10 ? " (over 10x: lower the risk)" : lev > 5 ? " (over 5x: cut or closed in a news or weekend window)" : "");
+  document.getElementById("orblev").textContent = lev.toFixed(1) + "x";
+  document.getElementById("orbsn").textContent = levNote(lev);
   try { localStorage.setItem("bb.orbRisk", String(risk)); } catch (e) {}
 }
 try { var _r = localStorage.getItem("bb.orbRisk"); if (_r) document.getElementById("orbrisk").value = _r; } catch (e) {}
@@ -933,7 +1059,7 @@ function renderEth() {
   else if (o.state === "forming" || o.state === "nodata") { dir.textContent = "WAIT"; sub.textContent = "range forming"; }
   else if (o.state === "watching") {
     dir.textContent = "WATCH"; sub.textContent = "until " + ct(o.tNoon);
-    plan.innerHTML = '<span class="n">Range high</span><span class="p">' + fmtE(o.hi) + '</span><span class="r">long above</span><span></span><span class="n">Range low</span><span class="p">' + fmtE(o.lo) + '</span><span class="r">short below</span><span></span>';
+    plan.innerHTML = rangeTiles(o, fmtE);
   }
   else if (o.state === "novol") { dir.textContent = "NO TRADE"; sub.textContent = "today"; msg.textContent = "Closed " + (o.side > 0 ? "above" : "below") + " the range at " + ct(o.breakT + 900) + ", but volume was only " + o.rvol.toFixed(1) + "x (needs 1.5x). Done for today."; }
   else if (o.state === "nobreak") { dir.textContent = "NO TRADE"; sub.textContent = "today"; msg.textContent = "No 15m close outside " + fmtE(o.lo) + "–" + fmtE(o.hi) + " by 11 AM CT."; }
@@ -943,13 +1069,10 @@ function renderEth() {
     dir.textContent = o.side > 0 ? "BULLISH" : "BEARISH"; dir.className = "dir " + (o.side > 0 ? "long" : "short");
     sub.textContent = open ? "signal at " + ct(o.breakT + 900) + " · volume " + o.rvol.toFixed(1) + "x" : (o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed at 3 PM CT") + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "");
     msg.innerHTML = open ? "ETH/USD in Tradeify. Enter at market if you're taking it, stop and target first. If neither hits, close at <b style='color:#fff'>" + ct(o.t16) + "</b>." : "Today's ETH trade is done.";
-    plan.innerHTML = '<span class="n">Entry</span><span class="p">' + fmtE(o.entry) + '</span><span class="r">break close</span><span></span>' +
-      '<span class="n">Stop</span><span class="p">' + fmtE(o.stop) + '</span><span class="r">' + fmtE(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%</span><span></span>" +
-      '<span class="n">Target</span><span class="p">' + fmtE(o.tp) + '</span><span class="r">3R</span><span></span>' +
-      (ethPrice && open ? '<span class="n">Now</span><span class="p">' + fmtE(ethPrice) + '</span><span class="r">' + ((ethPrice - o.entry) * o.side / o.R >= 0 ? "+" : "") + ((ethPrice - o.entry) * o.side / o.R).toFixed(2) + "R</span><span></span>" : "");
+    plan.innerHTML = levTiles(o, fmtE, open, "break close", "3R", ethPrice);
     if (open) {
       var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / o.R, notional = qty * o.entry, lev = notional / 5000;
-      sz.innerHTML = "Risk $" + risk + " → <b>" + qty.toFixed(3) + " ETH</b> · <b>" + fmt(notional) + "</b> · <b>" + lev.toFixed(1) + "x</b>" + (lev > 10 ? " (over 10x)" : "");
+      sz.innerHTML = "Risk $" + risk + " → <b>" + qty.toFixed(3) + " ETH</b><b>" + fmt(notional) + "</b><b>" + lev.toFixed(1) + "x</b><span class=\"sn\">" + levNote(lev) + "</span>";
       if (orbLast && 2 * risk > 150) { warn.hidden = false; warn.textContent = "The BTC trade is open too: two stops = $" + (2 * risk) + ", over the $150 daily limit. Lower the risk to $" + Math.floor(75) + " or less each, or skip one."; }
     }
   }
