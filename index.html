@@ -213,6 +213,7 @@
           <li><b>Stop</b> at the other side of the range, never tighter. Size = risk ÷ stop (the box above does it).</li>
           <li><b>Don't close by hand.</b> Target 3R, or out at 3 PM CT.</li>
           <li><b>Skip FOMC days</b> (it lost −0.49R a trade on them). Fed days show in News today.</li>
+          <li><b>5x cap windows</b> (Tradeify): 10 min before to 10 min after big US reports (CPI, PPI, jobs, GDP, Retail Sales, PCE, FOMC), and from <b>Fri 3:45 PM CT</b> until markets reopen (holidays: 3:45 PM CT the trading day before). Over 5x when one opens: cut to 5x if you're up to 1% under your start balance, closed if more. Limit orders over 5x are canceled; TP/SL stay. The card is out by 3 PM CT, so the weekend window never catches it.</li>
           <li><b>7 days with no trade</b> breaches the account. The card can go 7–8 days quiet.</li>
           <li>Optional: breakeven at +1R (fewer fails, slower) or at +2R (about the same as the card).</li>
         </ul>
@@ -885,7 +886,7 @@ function orbSize() {
   var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / orbLast.R, notional = qty * orbLast.entry, lev = notional / 5000;
   document.getElementById("orbqty").textContent = qty.toFixed(4) + " BTC";
   document.getElementById("orbnot").textContent = fmt(notional);
-  document.getElementById("orblev").textContent = lev.toFixed(1) + "x" + (lev > 10 ? " (over 10x: lower the risk)" : "");
+  document.getElementById("orblev").textContent = lev.toFixed(1) + "x" + (lev > 10 ? " (over 10x: lower the risk)" : lev > 5 ? " (over 5x: cut or closed in a news or weekend window)" : "");
   try { localStorage.setItem("bb.orbRisk", String(risk)); } catch (e) {}
 }
 try { var _r = localStorage.getItem("bb.orbRisk"); if (_r) document.getElementById("orbrisk").value = _r; } catch (e) {}
