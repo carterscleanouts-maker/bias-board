@@ -400,6 +400,10 @@ var COLORS = {
   "mainSeriesProperties.candleStyle.wickUpColor": "#5B8DEF", "mainSeriesProperties.candleStyle.wickDownColor": "#6B7280"
 };
 function tvChart(id, interval, studies, main) {
+  if (!window.TradingView) {   // chart library didn't load (no signal, blocked): keep the cards and clock working
+    var el = document.getElementById(id); if (el) el.innerHTML = '<div class="note" style="padding:16px">Chart didn\'t load. Check your connection and reload.</div>';
+    return;
+  }
   new TradingView.widget({
     container_id: id, autosize: true, symbol: "COINBASE:BTCUSD", interval: interval,
     timezone: "America/New_York", theme: "dark", style: "1", locale: "en",
@@ -498,7 +502,7 @@ function rangeHL(cs, startMs, endMs) {
 }
 
 /* ---------- plan chart ---------- */
-var LC = LightweightCharts, planChart, candleSeries, vwapLine, priceLines = [];
+var LC = window.LightweightCharts, planChart, candleSeries, vwapLine, priceLines = [];
 function initPlanChart() {
   var el = document.getElementById("plan-chart");
   planChart = LC.createChart(el, {
@@ -625,7 +629,7 @@ function render(m15, vws) {
 
   lastChart = { m15: m15, vws: vws };
   var lines = orbLines().concat(L.levels.filter(function (x) { return x.st !== "swept"; }).map(function (x) { return { price: x.price, color: "#5C6370", title: x.name.replace(" high", " H").replace(" low", " L").replace("Prior day", "PD"), style: 3 }; }));
-  drawPlanChart(m15, vws, lines);
+  try { drawPlanChart(m15, vws, lines); } catch (e) { console.error(e); }   // plan chart library may not load
   document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
   updateCleared();
 }
@@ -1097,7 +1101,7 @@ function refresh() {
     .then(function (r) { build(r[0], r[1], r[2]); mergeHist(r[2]); livePrice = livePrice || (r[2].length ? r[2][r[2].length - 1].c : null); /* keep the ticker price: the candle feed lags */ renderMeter(); renderOrb(); pollTicker(); })
     .catch(function (e) { document.getElementById("updated").innerHTML = '<span class="err">price feed error, retrying</span>'; console.error(e); });
 }
-initPlanChart(); renderChecks(); tick(); setInterval(tick, 1000);
+try { initPlanChart(); } catch (e) { console.error(e); } renderChecks(); tick(); setInterval(tick, 1000);
 /* live price: Coinbase's candle feed lags a few minutes, so the range tags use the ticker, every 10 seconds */
 function pollTicker() {
   fetch("https://api.exchange.coinbase.com/products/BTC-USD/ticker").then(function (r) { return r.json(); })
