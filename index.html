@@ -1407,6 +1407,19 @@ function startFlow() {
     };
   });
   function addBig(b) { if (seen[b.id]) return; seen[b.id] = 1; big.push(b); saveBubble(b); }
+  // the Mac recorder (~/flow-recorder) records 24/7; pull whatever this browser missed while the board was closed
+  var recOn = false, recSince = 0;
+  function syncRecorder() {
+    fetch("http://127.0.0.1:47900/bubbles?since=" + recSince, { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        recOn = true; var added = 0, before = big.length ? big[0].t : Infinity;
+        (d.bubbles || []).forEach(function (b) { if (!seen[b.id]) { addBig(b); added++; } recSince = Math.max(recSince, b.t); });
+        if (added) { big.sort(function (a, c) { return a.t - c.t; }); if (big[0].t < before && big[0].t < oldestCandle) loadHistory(); redraw(); }
+      })
+      .catch(function () { recOn = false; });
+  }
+  setTimeout(syncRecorder, 1500); setInterval(syncRecorder, 60000);
   function flush(o) {   // one order filled in pieces = one bubble; shifted by its exchange's gap to Coinbase so it sits on the candles
     if (o.usd < 100000) return;
     var raw = o.pq / o.usd, r = lastBy[ref()], gap = r && lastBy[o.ex] ? lastBy[o.ex] - r : 0;
@@ -1429,7 +1442,7 @@ function startFlow() {
     checkFlip(now);
     var down = Object.keys(FEEDS).filter(function (n) { return status[n] !== "ok"; });
     document.getElementById("ofstat").textContent = down.length ? "Not connected: " + down.join(", ") + " (retrying)" : "";
-    var sv = document.getElementById("ofsaved"); if (sv) sv.textContent = big.length.toLocaleString("en-US") + " saved" + (big.length ? " since " + new Date(big[0].t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
+    var sv = document.getElementById("ofsaved"); if (sv) { sv.textContent = big.length.toLocaleString("en-US") + " saved" + (big.length ? " since " + new Date(big[0].t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "") + (recOn ? " · Mac recorder on" : " · Mac recorder off"); sv.title = recOn ? "Your Mac records every big trade 24/7, even with the board closed" : "Bubbles are only saved while the board is open (the Mac recorder isn't reachable from this device)"; }
   }, 1000);
 
   function connect(name) {
