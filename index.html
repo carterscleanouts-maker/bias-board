@@ -264,7 +264,7 @@
   .oft .ob i { position:absolute; left:0; top:0; bottom:0; background:var(--blue); border-radius:999px; }
   .oft .on2 { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; }
   .ofx { color:var(--muted); font-size:12px; text-decoration:none; background:rgba(19,23,34,.9); padding:4px 9px; border-radius:999px; }
-  .ofx:hover { color:var(--text); }
+  .ofx:hover { color:var(--text); } button.ofx { border:0; font:inherit; font-size:12px; cursor:pointer; }
   .ofstat { position:absolute; z-index:3; bottom:30px; left:10px; color:var(--amber); font-size:11.5px; pointer-events:none; }
   #offlip { position:absolute; z-index:4; left:50%; top:96px; transform:translateX(-50%); max-width:88%; background:rgba(19,23,34,.96); border:1px solid var(--amber); border-radius:14px; padding:9px 14px 9px 14px; font-size:13px; color:var(--text); box-shadow:0 8px 24px rgba(0,0,0,.4); }
   #offlip b { color:var(--amber); } #offlip .fx { margin-left:10px; cursor:pointer; color:var(--muted); background:none; border:0; font:inherit; }
@@ -305,6 +305,7 @@
         <span class="ofonly oflegend"><i style="background:var(--blue)"></i>Buyers <i style="background:#A3ABB9"></i>Sellers</span>
         <span class="ofonly" id="of-tiles"></span>
         <span class="btns" id="ofalert"><button title="Sound and phone-style pop-up when the flow flips after a fast move">Flip alerts</button></span>
+        <span class="ofonly ofx" id="ofsaved" title="Every bubble is kept in this browser">0 saved</span><button class="ofonly ofx" id="ofcsv" title="Download every saved bubble as a spreadsheet">CSV ↓</button>
         <a class="ofonly ofx" href="https://aggr.trade" target="_blank" rel="noopener" title="aggr.trade: full live tape, CVD and liquidations">aggr ↗</a>
       </div>
       <div class="ofonly ofstat" id="ofstat"></div>
@@ -1260,7 +1261,7 @@ loadHistory().then(function () { renderMeter(); renderOrb(); }).catch(function (
   setMode(mode);
 })();
 function startFlow() {
-  var BUY = "#5B8DEF", SELL = "#A3ABB9", MERGE = 120, KEEP = 12 * 3600e3;
+  var BUY = "#5B8DEF", SELL = "#A3ABB9", MERGE = 120;
   var minUsd = +(localStorage.getItem("bb.ofmin") || 100000), G = +(localStorage.getItem("bb.oftf") || 60);
   var FEEDS = {
     Coinbase: { url: "wss://ws-feed.exchange.coinbase.com", sub: { type: "subscribe", product_ids: ["BTC-USD"], channels: ["matches"] },
@@ -1335,9 +1336,29 @@ function startFlow() {
   });
   el.addEventListener("mouseleave", function () { tip.style.display = "none"; });
 
+  var oldestCandle = Infinity, loadN = 0;
+  function pagedCandles(g) {        // Coinbase gives 300 candles a call: walk back to the oldest saved bubble, at most 10 calls
+    var want = big.length ? Math.floor(big[0].t / 1000) : 0, end = Math.floor(Date.now() / 1000), all = [], pages = 0;
+    function page() {
+      var start = end - 300 * g;
+      return fetch(API + g + "&start=" + new Date(start * 1000).toISOString() + "&end=" + new Date(end * 1000).toISOString())
+        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (d) {
+          all = all.concat(d.map(function (c) { return { t: c[0], l: c[1], h: c[2], o: c[3], c: c[4], v: c[5] }; }));
+          pages++; end = start;
+          if (pages < 10 && d.length && end > want) return page();
+        });
+    }
+    return page().then(function () {
+      var m = {}; all.forEach(function (c) { m[c.t] = c; });
+      return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.t - b.t; });
+    });
+  }
   function loadHistory() {
-    ready = false;
-    candles(G).then(function (c) {
+    ready = false; var my = ++loadN;
+    pagedCandles(G).then(function (c) {
+      if (my !== loadN || !c.length) return;
+      oldestCandle = c[0].t * 1000;
       off = nyOffsetSec();
       cs.setData(c.map(function (k) { return { time: k.t + off, open: k.o, high: k.h, low: k.l, close: k.c }; }));
       var L = c[c.length - 1]; bar = { time: L.t + off, open: L.o, high: L.h, low: L.l, close: L.c }; ready = true;
@@ -1362,15 +1383,38 @@ function startFlow() {
     if (o && t - o.last <= MERGE) { o.usd += usd; o.pq += p * usd; o.last = t; }
     else { if (o) flush(o); pend[k] = { t: t, last: t, usd: usd, pq: p * usd, side: side, ex: ex }; }
   }
+  // ---- every bubble is saved in this browser (IndexedDB) and comes back when the board opens; nothing is deleted
+  var db = null, seen = {};
+  function idb(cb) {
+    if (db) return cb(db);
+    try {
+      var rq = indexedDB.open("bb-flow", 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore("big", { keyPath: "id" }); };
+      rq.onsuccess = function () { db = rq.result; cb(db); };
+      rq.onerror = function () { cb(null); };
+    } catch (e) { cb(null); }
+  }
+  function saveBubble(b) { idb(function (d) { if (!d) return; try { d.transaction("big", "readwrite").objectStore("big").put(b); } catch (e) {} }); }
+  idb(function (d) {
+    if (!d) return;
+    var rq = d.transaction("big", "readonly").objectStore("big").getAll();
+    rq.onsuccess = function () {
+      var old = rq.result || [];
+      old.forEach(function (b) { if (!seen[b.id]) { seen[b.id] = 1; big.push(b); } });
+      big.sort(function (a, c) { return a.t - c.t; });
+      if (old.length && big[0].t < oldestCandle) loadHistory();   // reach back so old bubbles have candles under them
+      redraw();
+    };
+  });
+  function addBig(b) { if (seen[b.id]) return; seen[b.id] = 1; big.push(b); saveBubble(b); }
   function flush(o) {   // one order filled in pieces = one bubble; shifted by its exchange's gap to Coinbase so it sits on the candles
     if (o.usd < 100000) return;
     var raw = o.pq / o.usd, r = lastBy[ref()], gap = r && lastBy[o.ex] ? lastBy[o.ex] - r : 0;
-    big.push({ t: o.t, p: raw - gap, raw: raw, usd: o.usd, side: o.side, ex: o.ex });
+    addBig({ id: o.ex + ":" + o.side + ":" + o.t, t: o.t, p: raw - gap, raw: raw, usd: Math.round(o.usd), side: o.side, ex: o.ex });
   }
   setInterval(function () {
     var now = Date.now(), k;
     for (k in pend) if (now - pend[k].last > MERGE) { flush(pend[k]); delete pend[k]; }
-    while (big.length && big[0].t < now - KEEP) big.shift();
     while (flow.length && flow[0][0] < now - 16 * 60e3) flow.shift();
     while (px.length && px[0][0] < now - (F_MIN + 1) * 60e3) px.shift();
     redraw();
@@ -1385,6 +1429,7 @@ function startFlow() {
     checkFlip(now);
     var down = Object.keys(FEEDS).filter(function (n) { return status[n] !== "ok"; });
     document.getElementById("ofstat").textContent = down.length ? "Not connected: " + down.join(", ") + " (retrying)" : "";
+    var sv = document.getElementById("ofsaved"); if (sv) sv.textContent = big.length.toLocaleString("en-US") + " saved" + (big.length ? " since " + new Date(big[0].t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
   }, 1000);
 
   function connect(name) {
@@ -1460,6 +1505,14 @@ function startFlow() {
     };
     paint();
   })();
+  document.getElementById("ofcsv").onclick = function () {
+    var rows = [["time_ny", "side", "usd", "price_on_exchange", "exchange"]].concat(big.map(function (b) {
+      return [new Date(b.t).toLocaleString("en-US", { timeZone: "America/New_York" }).replace(",", ""), b.side > 0 ? "buy" : "sell", b.usd, b.raw.toFixed(1), b.ex];
+    }));
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([rows.map(function (r) { return r.join(","); }).join("\n")], { type: "text/csv" }));
+    a.download = "btc-big-trades.csv"; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  };
   function pills(id, attr, get, set) {
     var box = document.getElementById(id);
     function paint() { box.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", +b.dataset[attr] === get()); }); }
