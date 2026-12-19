@@ -1366,8 +1366,46 @@ function startFlow() {
     }
     return page().then(function () {
       var m = {}; all.forEach(function (c) { m[c.t] = c; });
-      return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.t - b.t; });
+      return fillGaps(Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.t - b.t; }), g);
     });
+  }
+  // Coinbase outages (2026-12-19: no trades 11 AM-1 PM NY) leave flat zero-volume candles. Fill each run of 3+
+  // from OKX BTC-USDT, shifted to Coinbase's price by the median gap on the good candles around it.
+  var gapNote = "";
+  function okxCandles(g, from, to) {
+    var bar = g === 60 ? "1m" : g === 300 ? "5m" : "15m", out = [], after = (to + g) * 1000, n = 0;
+    function step() {
+      return fetch("https://www.okx.com/api/v5/market/history-candles?instId=BTC-USDT&bar=" + bar + "&limit=100&after=" + after)
+        .then(function (r) { return r.json(); }).then(function (j) {
+          var d = (j && j.data) || []; n++;
+          d.forEach(function (x) { var t = +x[0] / 1000; if (t >= from && t <= to) out.push({ t: t, o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5] }); });
+          if (d.length && n < 8) { after = +d[d.length - 1][0]; if (after / 1000 > from) return step(); }
+        });
+    }
+    return step().then(function () { return out; });
+  }
+  function fillGaps(c, g) {
+    var runs = [], i = 0;
+    while (i < c.length) {
+      if (c[i].v > 0) { i++; continue; }
+      var j = i; while (j + 1 < c.length && !(c[j + 1].v > 0)) j++;
+      if (j - i + 1 >= 3) runs.push([i, j]);
+      i = j + 1;
+    }
+    runs = runs.slice(-3); gapNote = "";
+    if (!runs.length) return Promise.resolve(c);
+    return Promise.all(runs.map(function (r) {
+      var a = Math.max(0, r[0] - 8), b = Math.min(c.length - 1, r[1] + 8);
+      return okxCandles(g, c[a].t, c[b].t).then(function (ok) {
+        var om = {}; ok.forEach(function (x) { om[x.t] = x; });
+        var d = []; for (var k = a; k <= b; k++) if ((k < r[0] || k > r[1]) && c[k].v > 0 && om[c[k].t]) d.push(c[k].c - om[c[k].t].c);
+        if (!d.length) return;
+        d.sort(function (x, y) { return x - y; }); var sh = d[d.length >> 1], n = 0;
+        for (var k2 = r[0]; k2 <= r[1]; k2++) { var x = om[c[k2].t]; if (!x) continue; n++;
+          c[k2] = { t: c[k2].t, o: x.o + sh, h: x.h + sh, l: x.l + sh, c: x.c + sh, v: 0, filled: true }; }
+        if (n) gapNote = "Coinbase had no trades " + ctT(c[r[0]].t) + "–" + ctT(c[r[1]].t + g) + "; those candles are from OKX.";
+      }).catch(function () {});
+    })).then(function () { return c; });
   }
   function loadHistory() {
     ready = false; var my = ++loadN;
@@ -1379,6 +1417,7 @@ function startFlow() {
       var L = c[c.length - 1]; bar = { time: L.t + off, open: L.o, high: L.h, low: L.l, close: L.c }; ready = true;
       chart.timeScale().setVisibleLogicalRange({ from: c.length - (G === 60 ? 90 : 120), to: c.length + 4 });
       if (typeof paintMarkers === "function") paintMarkers();
+      var st = document.getElementById("ofstat"); if (st && gapNote) { st.textContent = gapNote; st.title = gapNote; }
     }).catch(function () { document.getElementById("ofstat").textContent = "Couldn't load past candles; live candles still build."; ready = true; });
   }
   loadHistory();
@@ -1456,7 +1495,7 @@ function startFlow() {
     }).join("");
     checkFlip(now);
     var down = Object.keys(FEEDS).filter(function (n) { return status[n] !== "ok"; });
-    document.getElementById("ofstat").textContent = down.length ? "Not connected: " + down.join(", ") + " (retrying)" : "";
+    document.getElementById("ofstat").textContent = down.length ? "Not connected: " + down.join(", ") + " (retrying)" : gapNote;
     var sv = document.getElementById("ofsaved"); if (sv) { sv.textContent = big.length.toLocaleString("en-US") + " saved" + (big.length ? " since " + new Date(big[0].t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "") + (recOn ? " · Mac recorder on" : " · Mac recorder off"); sv.title = recOn ? "Your Mac records every big trade 24/7, even with the board closed" : "Bubbles are only saved while the board is open (the Mac recorder isn't reachable from this device)"; }
   }, 1000);
 
