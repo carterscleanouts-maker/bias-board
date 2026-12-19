@@ -250,7 +250,7 @@
   @media (prefers-reduced-motion: reduce) { .tpsl .cp, .p5 .btns button, details.sec > summary::before { transition:none; } .tpsl .cp:hover, .p5 .btns button:hover { transform:none; } }
   /* order flow (main chart) */
   #of-chart { z-index:1; background:#131722; }
-  #k4.tv #of-chart, #k4.tv .ofonly { display:none !important; }
+  #k4.tv #of-chart { visibility:hidden; } #k4.tv .ofonly { display:none !important; }
   #k4.flow #c4, #k4.flow #c4label { visibility:hidden; }
   .ofbar { position:absolute; z-index:3; top:8px; left:8px; right:72px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; pointer-events:none; }
   .ofbar > * { pointer-events:auto; }
@@ -304,11 +304,11 @@
         <span class="ofonly btns" id="ofmin"><button data-v="100000">$100K+</button><button data-v="250000">$250K+</button><button data-v="1000000">$1M+</button></span>
         <span class="ofonly oflegend"><i style="background:var(--blue)"></i>Buyers <i style="background:#A3ABB9"></i>Sellers</span>
         <span class="ofonly" id="of-tiles"></span>
-        <span class="ofonly btns" id="ofalert"><button title="Sound and phone-style pop-up when the flow flips after a fast move">Flip alerts</button></span>
+        <span class="btns" id="ofalert"><button title="Sound and phone-style pop-up when the flow flips after a fast move">Flip alerts</button></span>
         <a class="ofonly ofx" href="https://aggr.trade" target="_blank" rel="noopener" title="aggr.trade: full live tape, CVD and liquidations">aggr ↗</a>
       </div>
       <div class="ofonly ofstat" id="ofstat"></div>
-      <div class="ofonly" id="offlip" hidden></div>
+      <div id="offlip" hidden></div>
     </div>
   </div>
 
@@ -1254,7 +1254,7 @@ loadHistory().then(function () { renderMeter(); renderOrb(); }).catch(function (
     mode = m; localStorage.setItem("bb.mainmode", m);
     k4.classList.toggle("flow", m === "flow"); k4.classList.toggle("tv", m === "tv");
     document.querySelectorAll("#ofmode button").forEach(function (b) { b.classList.toggle("on", b.dataset.m === m); });
-    if (m === "flow" && !started && window.LightweightCharts) { started = true; setTimeout(startFlow, 0); }
+    if (!started && window.LightweightCharts) { started = true; setTimeout(startFlow, 0); }   // runs in both views so flip alerts work on the 15m chart too
   }
   document.getElementById("ofmode").onclick = function (e) { var b = e.target.closest("button"); if (b) setMode(b.dataset.m); };
   setMode(mode);
