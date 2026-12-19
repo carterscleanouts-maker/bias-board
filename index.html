@@ -1423,7 +1423,7 @@ function startFlow() {
     var box = document.getElementById("offlip"); box.hidden = false;
     box.innerHTML = "<b>Flip: " + who + " took over</b> at the " + where + '<button class="fx" title="Close">✕</button>' +
       '<span class="fs">' + (f.dir > 0 ? "+" : "−") + f.move.toFixed(2) + "% in " + F_MIN + " min · " + Math.round(f.share * 100) + "% " + who.toLowerCase() +
-      " in the last minute (" + money(f.other) + "), biggest " + money(f.bigOther) + " · " + when + " NY · not tested, not a signal</span>";
+      " in the last minute (" + money(f.other) + "), biggest " + money(f.bigOther) + " · " + when + " NY · tested 2020–26: no edge on its own, read it, don't trade it</span>";
     box.querySelector(".fx").onclick = function () { box.hidden = true; };
     clearTimeout(showFlip._t); showFlip._t = setTimeout(function () { box.hidden = true; }, 90e3);
     if (!alertsOn) return;
