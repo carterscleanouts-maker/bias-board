@@ -248,6 +248,17 @@
     details.sec > summary { padding:16px; font-size:14px; }
   }
   @media (prefers-reduced-motion: reduce) { .tpsl .cp, .p5 .btns button, details.sec > summary::before { transition:none; } .tpsl .cp:hover, .p5 .btns button:hover { transform:none; } }
+  /* order flow */
+  .oftop { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .ofx { margin-left:auto; white-space:nowrap; color:var(--muted); font-size:12px; text-decoration:none; }
+  .ofx:hover { color:var(--text); }
+  #of-chart { position:relative; height:230px; border-radius:12px; overflow:hidden; }
+  #of-tiles { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin:8px 0 4px; }
+  .oft { min-width:0; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:7px 9px; font-size:11.5px; color:var(--muted); }
+  .oft .ob { position:relative; height:6px; border-radius:999px; background:#A3ABB9; margin:6px 0 5px; overflow:hidden; }
+  .oft .ob i { position:absolute; left:0; top:0; bottom:0; background:var(--blue); border-radius:999px; }
+  .oft .on2 { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; }
+  #oftip { position:absolute; z-index:3; pointer-events:none; display:none; background:#0F0F17; border:1px solid rgba(255,255,255,.1); border-radius:8px; padding:4px 8px; font-size:11.5px; white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -375,6 +386,14 @@
       </details>
     </div>
 
+    <details class="sec" data-k="flow"><summary>Order flow <span>big trades · 4 exchanges</span></summary><div class="body">
+      <div class="oftop"><span class="btns" id="ofmin"><button data-v="100000">$100K+</button><button data-v="250000">$250K+</button><button data-v="1000000">$1M+</button></span>
+        <a class="ofx" href="https://aggr.trade" target="_blank" rel="noopener" title="aggr.trade: full live tape, CVD and liquidations">aggr ↗</a></div>
+      <div id="of-chart"></div>
+      <div id="of-tiles"></div>
+      <div class="how">Circles are market orders from Coinbase, Binance, Bybit and OKX. <b style="color:var(--blue)">Blue</b> = buyers hit the market, <b style="color:#A3ABB9">gray</b> = sellers. Bigger circle = bigger order; hover one for its size. 1m candles, Coinbase price. Not tested: it shows the tape, it isn't a signal.</div>
+      <div class="how" id="ofstat"></div>
+    </div></details>
     <details class="sec" data-k="planchart"><summary>Plan chart <span>15m · levels</span></summary><div class="body"><div id="plan-chart"></div></div></details>
     <details class="sec" data-k="levels"><summary>Liquidity levels <span>New York time</span></summary><div class="body"><ul class="levels" id="levels"></ul></div></details>
     <details class="sec" data-k="check"><summary>Before you click buy or sell <span id="checkday"></span></summary>
@@ -1210,6 +1229,142 @@ loadHistory().then(function () { renderMeter(); renderOrb(); }).catch(function (
   });
   sync();
 })();
+</script>
+<script>
+/* ---------- order flow: big trades as bubbles on a Lightweight Charts 1m chart (official plugin API) ---------- */
+(function () {
+  var sec = document.querySelector('details[data-k="flow"]'), started = false;
+  function go() { if (started || !sec.open || !window.LightweightCharts) return; started = true; setTimeout(startFlow, 0); }
+  sec.addEventListener("toggle", go); window.addEventListener("load", go); setTimeout(go, 60);
+})();
+function startFlow() {
+  var BUY = "#5B8DEF", SELL = "#A3ABB9", MERGE = 120, KEEP = 3 * 3600e3;
+  var minUsd = +(localStorage.getItem("bb.ofmin") || 100000);
+  var FEEDS = {
+    Coinbase: { url: "wss://ws-feed.exchange.coinbase.com", sub: { type: "subscribe", product_ids: ["BTC-USD"], channels: ["matches"] },
+      parse: function (m) { return m.type === "match" ? [[+m.price, +m.size, m.side === "sell" ? 1 : -1, Date.parse(m.time)]] : []; } },
+    Binance: { url: "wss://fstream.binance.com/ws/btcusdt@aggTrade", sub: null,
+      parse: function (m) { return m.e === "aggTrade" ? [[+m.p, +m.q, m.m ? -1 : 1, m.T]] : []; } },
+    Bybit: { url: "wss://stream.bybit.com/v5/public/linear", sub: { op: "subscribe", args: ["publicTrade.BTCUSDT"] }, ping: '{"op":"ping"}',
+      parse: function (m) { return (m.data || []).map(function (t) { return [+t.p, +t.v, t.S === "Buy" ? 1 : -1, +t.T]; }); } },
+    OKX: { url: "wss://ws.okx.com:8443/ws/v5/public", sub: { op: "subscribe", args: [{ channel: "trades", instId: "BTC-USDT-SWAP" }] }, ping: "ping",
+      parse: function (m) { return (m.data || []).map(function (t) { return [+t.px, +t.sz * 0.01, t.side === "buy" ? 1 : -1, +t.ts]; }); } }
+  };
+  var status = {}, lastBy = {}, pend = {}, big = [], flow = [], bar = null, off = nyOffsetSec();
+  var ref = function () { return status.Coinbase === "ok" ? "Coinbase" : "Binance"; };
+  var money = function (v) { return v >= 1e6 ? "$" + (v / 1e6).toFixed(1) + "M" : "$" + Math.round(v / 1e3) + "K"; };
+
+  var el = document.getElementById("of-chart");
+  var chart = LC.createChart(el, {
+    autoSize: true,
+    layout: { background: { type: "solid", color: "#131722" }, textColor: "#9598A1", fontSize: 11 },
+    grid: { vertLines: { visible: false }, horzLines: { color: "rgba(255,255,255,.04)" } },
+    rightPriceScale: { borderVisible: false }, timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 3 },
+    crosshair: { mode: 0 }
+  });
+  var cs = chart.addCandlestickSeries({ upColor: "#5B8DEF", downColor: "#6B7280", borderVisible: false, wickUpColor: "#5B8DEF", wickDownColor: "#6B7280" });
+
+  // bubbles: a series primitive (Lightweight Charts plugin), drawn at each order's price and second
+  var drawn = [];
+  var bubbles = {
+    _req: null,
+    attached: function (p) { this._req = p.requestUpdate; },
+    detached: function () { this._req = null; },
+    updateAllViews: function () {},
+    paneViews: function () {
+      return [{ zOrder: function () { return "top"; }, renderer: function () { return { draw: function (target) {
+        target.useMediaCoordinateSpace(function (s) {
+          var ctx = s.context, ts = chart.timeScale(), sp = ts.options().barSpacing, now = Date.now();
+          drawn = [];
+          var list = big.filter(function (b) { return b.usd >= minUsd; }).sort(function (a, c) { return a.usd - c.usd; });
+          list.forEach(function (b) {
+            var m = Math.floor(b.t / 60000) * 60, x0 = ts.timeToCoordinate(m + off), y = cs.priceToCoordinate(b.p);
+            if (x0 == null || y == null) return;
+            var x = x0 + ((b.t / 1000 - m) / 60 - 0.5) * sp, r = Math.max(3, Math.min(26, 3 + Math.sqrt(b.usd / minUsd) * 3.5));
+            ctx.globalAlpha = 0.55; ctx.fillStyle = b.side > 0 ? BUY : SELL; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+            ctx.globalAlpha = 1; ctx.strokeStyle = "#131722"; ctx.lineWidth = 1.5; ctx.stroke();
+            if (b.usd >= Math.max(1e6, minUsd * 5)) { ctx.fillStyle = "#C9CDD6"; ctx.font = "11px -apple-system,sans-serif"; ctx.fillText(money(b.usd), x + r + 3, y + 4); }
+            drawn.push({ x: x, y: y, r: r, b: b });
+          });
+        });
+      } }; } }];
+    }
+  };
+  cs.attachPrimitive(bubbles);
+  var redraw = function () { if (bubbles._req) bubbles._req(); };
+
+  // tooltip
+  var tip = document.createElement("div"); tip.id = "oftip"; el.appendChild(tip);
+  el.addEventListener("mousemove", function (e) {
+    var r = el.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, hit = null;
+    drawn.forEach(function (o) { if (Math.hypot(o.x - mx, o.y - my) <= Math.max(o.r, 7)) hit = o; });
+    if (!hit) { tip.style.display = "none"; return; }
+    var b = hit.b; tip.style.display = "block";
+    tip.innerHTML = '<b style="color:' + (b.side > 0 ? BUY : SELL) + '">' + (b.side > 0 ? "Buy " : "Sell ") + money(b.usd) + "</b> · " + b.ex +
+      " · " + b.raw.toFixed(1) + " · " + new Date(b.t).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", second: "2-digit" });
+    tip.style.left = Math.min(mx + 12, r.width - 210) + "px"; tip.style.top = Math.max(my - 30, 4) + "px";
+  });
+  el.addEventListener("mouseleave", function () { tip.style.display = "none"; });
+
+  // history: last 300 one-minute candles from Coinbase
+  candles(60).then(function (c) {
+    cs.setData(c.map(function (k) { return { time: k.t + off, open: k.o, high: k.h, low: k.l, close: k.c }; }));
+    var L = c[c.length - 1]; bar = { time: L.t + off, open: L.o, high: L.h, low: L.l, close: L.c };
+    chart.timeScale().setVisibleLogicalRange({ from: c.length - 60, to: c.length + 3 });
+  }).catch(function () { document.getElementById("ofstat").textContent = "Couldn't load past candles; live candles still build."; });
+
+  function onTrade(ex, p, q, side, t) {
+    var usd = p * q, sec = Math.floor(t / 1000) * 1000; lastBy[ex] = p;
+    if (ex === ref()) {
+      var mt = Math.floor(t / 60000) * 60 + off;
+      if (!bar || mt > bar.time) bar = { time: mt, open: p, high: p, low: p, close: p };
+      else if (mt === bar.time) { bar.high = Math.max(bar.high, p); bar.low = Math.min(bar.low, p); bar.close = p; }
+      if (mt >= bar.time) cs.update(bar);
+    }
+    if (flow.length && flow[flow.length - 1][0] === sec) flow[flow.length - 1][1 + (side > 0 ? 0 : 1)] += usd;
+    else flow.push(side > 0 ? [sec, usd, 0] : [sec, 0, usd]);
+    var k = ex + side, o = pend[k];
+    if (o && t - o.last <= MERGE) { o.usd += usd; o.pq += p * usd; o.last = t; }
+    else { if (o) flush(o); pend[k] = { t: t, last: t, usd: usd, pq: p * usd, side: side, ex: ex }; }
+  }
+  function flush(o) {   // one order filled in pieces = one bubble; shifted by its exchange's gap to Coinbase so it sits on the candles
+    if (o.usd < 100000) return;
+    var raw = o.pq / o.usd, r = lastBy[ref()], gap = r && lastBy[o.ex] ? lastBy[o.ex] - r : 0;
+    big.push({ t: o.t, p: raw - gap, raw: raw, usd: o.usd, side: o.side, ex: o.ex });
+  }
+  setInterval(function () {
+    var now = Date.now(), k;
+    for (k in pend) if (now - pend[k].last > MERGE) { flush(pend[k]); delete pend[k]; }
+    while (big.length && big[0].t < now - KEEP) big.shift();
+    while (flow.length && flow[0][0] < now - 16 * 60e3) flow.shift();
+    redraw();
+  }, 250);
+  setInterval(function () {
+    var now = Date.now();
+    document.getElementById("of-tiles").innerHTML = [[1, "Last 1 min"], [5, "Last 5 min"]].map(function (w) {
+      var b = 0, s = 0; flow.forEach(function (f) { if (f[0] >= now - w[0] * 60e3) { b += f[1]; s += f[2]; } });
+      var pct = b + s ? Math.round(100 * b / (b + s)) : 50;
+      return '<div class="oft">' + w[1] + '<div class="ob"><i style="width:' + pct + '%"></i></div><div class="on2"><span style="color:' + BUY + '">Buy ' + pct + '%</span><span style="color:' + SELL + '">' + (100 - pct) + '% Sell</span></div></div>';
+    }).join("");
+    var down = Object.keys(FEEDS).filter(function (n) { return status[n] !== "ok"; });
+    document.getElementById("ofstat").textContent = down.length ? "Not connected: " + down.join(", ") + " (retrying)." : "";
+  }, 1000);
+
+  function connect(name) {
+    var f = FEEDS[name], ws, pinger;
+    try { ws = new WebSocket(f.url); } catch (e) { status[name] = "bad"; return; }
+    ws.onopen = function () { status[name] = "ok"; if (f.sub) ws.send(JSON.stringify(f.sub)); if (f.ping) pinger = setInterval(function () { if (ws.readyState === 1) ws.send(f.ping); }, 20000); };
+    ws.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (_) { return; }
+      f.parse(m).forEach(function (x) { if (x[0] > 0 && x[1] > 0) onTrade(name, x[0], x[1], x[2], x[3] || Date.now()); }); };
+    ws.onclose = ws.onerror = function () { ws.onclose = ws.onerror = null; status[name] = "bad"; clearInterval(pinger); setTimeout(function () { connect(name); }, 5000); };
+  }
+  Object.keys(FEEDS).forEach(connect);
+
+  var mb = document.getElementById("ofmin");
+  function paint() { mb.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", +b.dataset.v === minUsd); }); }
+  mb.onclick = function (e) { var b = e.target.closest("button"); if (!b) return; minUsd = +b.dataset.v; localStorage.setItem("bb.ofmin", minUsd); paint(); redraw(); };
+  paint();
+}
 </script>
 </body>
 </html>
