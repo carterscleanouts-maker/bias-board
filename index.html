@@ -359,7 +359,7 @@
       </details>
     </div>
     <div class="card xcard" id="xgap">
-      <h3>Weekend gap <span class="meta"><span class="pill x" title="Extra tested trade. Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone (seen BTC 2019–26 and unseen BTC 2016–19). The gap trade is out by 8:25 AM CT Monday, before the opening range.">Extra ⓘ</span><span class="xwhen"></span></span></h3>
+      <h3>Weekend gap <span class="meta"><span class="pill x" title="Extra tested trade. Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone (seen BTC 2019–26 and unseen BTC 2016–19). Tested 2026-12-18: half off at 1x the gap, stop to entry, rest out Mon 3 PM CT = +0.21R a trade, 60% green, 6/7 years up. If it's still open when Monday's opening range fires, skip the opening range.">Extra ⓘ</span><span class="xwhen"></span></span></h3>
       <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
       <div class="how xmsg"></div><div class="plan xplan"></div><div class="odds" id="gapodds"></div><div class="size xsize"></div>
       <div class="tpsl" id="gaptpsl">
@@ -376,13 +376,14 @@
         <ul>
           <li><b>Only on a real gap:</b> Sunday's 5 PM CT close 0.5% or more from Friday's 4 PM CT close. Trade the gap's direction at market.</li>
           <li><b>Stop</b> = the gap size. Size = risk ÷ stop (the chips above do it).</li>
-          <li><b>Don't close by hand.</b> Target 1x the gap (1R), or out at Mon 8:25 AM CT.</li>
-          <li><b>One trade at a time.</b> It's out before the opening range forms.</li>
+          <li><b>At 1x the gap: close half</b> and move the stop to entry.</li>
+          <li><b>Rest runs</b> until the stop or <b>Mon 3 PM CT</b>. Don't close it early.</li>
+          <li><b>One trade at a time.</b> If it's still open when Monday's opening range fires, skip the opening range.</li>
           <li><b>Keep it under 5x.</b> The weekend 5x window may still be on at 5 PM CT Sunday.</li>
         </ul>
       </div>
       <details class="more" data-k="xgaprules"><summary>Rules</summary>
-        <div class="how">Sunday at 5 PM CT, compare BTC's 15m close with Friday's 4 PM CT close. If it's 0.5% or more away, trade in the gap's direction at market. Stop = the gap size. Target = 1x the gap. Out by 8:25 AM CT Monday. Alone: +0.17R a trade (score 3.2), the closest miss of the night.</div>
+        <div class="how">Sunday at 5 PM CT, compare BTC's 15m close with Friday's 4 PM CT close. If it's 0.5% or more away, trade in the gap's direction at market. Stop = the gap size. At 1x the gap close half and move the stop to entry; the rest closes at 3 PM CT Monday. Tested 2019–26: +0.21R a trade, 60% green, 6 of 7 years up (the old full close at 1x by Monday 8:25 AM CT made +0.14R).</div>
       </details>
     </div>
 
@@ -815,7 +816,7 @@ function levTiles(o, f, open, entryNote, tpNote, px) {   // Entry / Stop / Targe
   var rn = px && open ? (px - o.entry) * o.side / o.R : null;
   return tilesHTML([
     { l: "Entry", v: f(o.entry), s: entryNote },
-    { l: "Stop", v: f(o.stop), s: f(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%", rg: open ? o.stop : null },
+    { l: "Stop", v: f(o.stop), s: o.half ? "at entry · half is off" : f(o.R) + " risk · " + (o.R / o.entry * 100).toFixed(2) + "%", rg: open ? o.stop : null },
     { l: "Target", v: f(o.tp), s: tpNote, rg: open ? o.tp : null }
   ].concat(rn == null ? [] : [{ l: "Now", v: f(px), s: (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R", now: true, id: o.nowId, sid: o.nowRid }]));
 }
@@ -871,10 +872,12 @@ function orbDay(y, m, d, arr) {
 }
 function renderOrb() {
   if (hist15.length < 100) return;
+  try { renderExtra(); } catch (e) { console.error(e); }
   var p = nyParts(Date.now()), o = orbDay(p.y, p.m, p.d), dir = document.getElementById("orbdir"), sub = document.getElementById("orbsub"),
       msg = document.getElementById("orbmsg"), plan = document.getElementById("orbplan"), sz = document.getElementById("orbsize");
   var ct = function (t) { return new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT"; };
-  orbLast = o.state === "signal" && !o.result ? o : null; orbNow = o; plan.innerHTML = "";
+  var gx = xLast && xLast.gap, gapOpen = o.state === "signal" && openAt(gx, o.breakT + 900);
+  orbLast = o.state === "signal" && !o.result && !gapOpen ? o : null; orbNow = o; plan.innerHTML = "";
   var word = o.side > 0 ? "BULLISH" : "BEARISH", title = "Bias Board";
   if (o.state === "weekend") { dir.textContent = "OFF"; dir.className = "dir wait"; sub.textContent = "weekend"; msg.textContent = "No trades Saturday or Sunday. Next range forms Monday 8:30–9:00 CT."; }
   else if (o.state === "before") { dir.textContent = "WAIT"; dir.className = "dir wait"; sub.textContent = "range forms at " + ct(o.t930); msg.textContent = "Nothing to do yet. The range is the high and low from " + ct(o.t930) + " to " + ct(o.t10) + "."; }
@@ -886,6 +889,7 @@ function renderOrb() {
   }
   else if (o.state === "novol") { dir.textContent = "NO TRADE"; dir.className = "dir wait"; sub.textContent = "today"; msg.textContent = "Price closed " + (o.side > 0 ? "above" : "below") + " the range at " + ct(o.breakT + 900) + ", but volume was only " + o.rvol.toFixed(1) + "x normal (needs 1.5x). Skip the day: no second try."; }
   else if (o.state === "nobreak") { dir.textContent = "NO TRADE"; dir.className = "dir wait"; sub.textContent = "today"; msg.textContent = "No 15m close outside " + fmt(o.lo) + "–" + fmt(o.hi) + " by noon New York. Done for the day."; }
+  else if (gapOpen) { dir.textContent = "SKIP"; dir.className = "dir wait"; sub.textContent = "gap trade still open"; msg.textContent = "One trade at a time: the weekend gap trade was still open when this fired at " + ct(o.breakT + 900) + ". Skip today's opening range."; }
   else if (o.state === "signal") {
     var open = !o.result;
     dir.textContent = word; dir.className = "dir " + (o.side > 0 ? "long" : "short");
@@ -898,10 +902,9 @@ function renderOrb() {
     orbSize();
     if (open) title = (o.side > 0 ? "▲ BULLISH" : "▼ BEARISH") + " signal · Bias Board";
   }
-  document.title = title; orbSize(); tagRanges(); updateCleared();
+  document.title = title; orbSize(); tagRanges(); updateCleared(); try { tpslPaint(); } catch (e) {}
   if (lastChart && last) { try { drawPlanChart(lastChart.m15, lastChart.vws, orbLines().concat(last.levels.filter(function (x) { return x.st !== "swept"; }).map(function (x) { return { price: x.price, color: "#5C6370", title: x.name.replace(" high", " H").replace(" low", " L").replace("Prior day", "PD"), style: 3 }; }))); } catch (e) {} }
   document.getElementById("orbupd").textContent = "as of " + new Date().toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT";
-  try { renderExtra(); } catch (e) { console.error(e); }
   try { renderOrbOdds(); renderGapOdds(); } catch (e) { console.error(e); }
 }
 /* ---------- extra tested trades (round 5, final exam 2026-12-07): same rules as round5/s1_sessions/lab.py ----------
@@ -921,6 +924,19 @@ function walk(o, i, tEnd, now) {      // after signal candle i: stop / target on
   }
   if (!o.result && now >= tEnd) { o.result = "time"; o.exitT = tEnd; o.exit = hist15[lastK].c; }
   if (o.exit != null) o.r = (o.exit - o.entry) * o.side / o.R;
+}
+function walkHalf(o, i, tEnd, now) {  // weekend gap (exits test 2026-12-18): half off at the target, stop to entry, rest out at tEnd
+  o.result = null; o.half = false; var lastK = i;
+  for (var k = i + 1; k < hist15.length && hist15[k].t < tEnd; k++) {
+    var x = hist15[k];
+    if (!o.half) {
+      if (o.side > 0 ? x.l <= o.stop : x.h >= o.stop) { o.result = "stop"; o.exit = o.stop; o.exitT = x.t + 900; o.exitK = k; break; }
+      if (o.side > 0 ? x.h >= o.tp : x.l <= o.tp) { o.half = true; o.halfT = x.t + 900; o.stop = o.entry; }
+    } else if (o.side > 0 ? x.l <= o.entry : x.h >= o.entry) { o.result = "be"; o.exit = o.entry; o.exitT = x.t + 900; o.exitK = k; break; }
+    lastK = k;
+  }
+  if (!o.result && now >= tEnd) { o.result = "time"; o.exitT = tEnd; o.exit = hist15[lastK].c; }
+  if (o.exit != null) { var rr = (o.exit - o.entry) * o.side / o.R; o.r = o.result === "stop" ? -1 : o.half ? 0.5 + 0.5 * rr : rr; }
 }
 function setSig(o, s, entry, stopDist, tpDist, k) {
   o.state = "signal"; o.side = s; o.entry = entry; o.R = stopDist; o.stop = entry - s * stopDist; o.tp = entry + s * tpDist; o.k = k; o.sigT = hist15[k].t + 900;
@@ -946,7 +962,7 @@ function eveRange(p, cfg, now, IX) {   // p = NY day {y,m,d}; range from cfg.r0 
 }
 function gapDay(p, now, IX) {          // p = a Sunday (NY)
   var fr = nyDay(p, -2), mo = nyDay(p, 1);
-  var tF = nyToUtc(fr[0], fr[1], fr[2], 17) / 1000 - 900, tS = nyToUtc(p.y, p.m, p.d, 18) / 1000 - 900, tX = nyToUtc(mo[0], mo[1], mo[2], 9) / 1000 + 1500;
+  var tF = nyToUtc(fr[0], fr[1], fr[2], 17) / 1000 - 900, tS = nyToUtc(p.y, p.m, p.d, 18) / 1000 - 900, tX = nyToUtc(mo[0], mo[1], mo[2], 16) / 1000;
   var o = { tF: tF + 900, tS: tS + 900, tX: tX }, iF = IX[tF], iS = IX[tS];
   if (now < tF + 900) { o.state = "before_fri"; return o; }
   if (iF == null) { o.state = "nodata"; return o; }
@@ -954,7 +970,7 @@ function gapDay(p, now, IX) {          // p = a Sunday (NY)
   if (iS == null) { o.state = now < tS + 1800 ? "before" : "nodata"; return o; }
   var c = hist15[iS].c; o.gap = (c - o.fri) / o.fri * 100;
   if (Math.abs(o.gap) < 0.5) { o.state = "small"; return o; }
-  var d = Math.abs(c - o.fri); setSig(o, o.gap > 0 ? 1 : -1, c, d, d, iS); walk(o, iS, tX, now); return o;
+  var d = Math.abs(c - o.fri); setSig(o, o.gap > 0 ? 1 : -1, c, d, d, iS); walkHalf(o, iS, tX, now); return o;
 }
 function secondDay(o, now) {           // o = today's opening range (orbDay)
   var s = {};
@@ -983,8 +999,10 @@ function paintX(id, o, txt) {
   if (o.state !== "signal") { dir.textContent = txt.word; dir.className = "dir wait xdir"; sub.textContent = txt.sub || ""; msg.innerHTML = txt.msg || ""; if (txt.plan) plan.innerHTML = txt.plan; return; }
   var open = !o.result, word = o.side > 0 ? "BULLISH" : "BEARISH";
   dir.textContent = word; dir.className = "dir " + (o.side > 0 ? "long" : "short") + " xdir";
-  sub.textContent = open ? "signal at " + ctT(o.sigT) + (o.rvol ? " · volume " + o.rvol.toFixed(1) + "x" : "") : (o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed on time") + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "");
-  msg.innerHTML = open ? "Enter at market now if you're taking it. Stop and target in Tradeify first. If neither hits, close at <b style='color:#fff'>" + ctD(o.tX) + "</b>." : "Done. No new entry from this setup until its next day.";
+  sub.textContent = open ? (o.half ? "half taken at " + ctT(o.halfT) : "signal at " + ctT(o.sigT) + (o.rvol ? " · volume " + o.rvol.toFixed(1) + "x" : "")) : (o.result === "be" ? "half taken, rest out at entry" : o.result === "stop" ? "stopped out" : o.half ? "half taken, rest closed on time" : "closed on time") + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "");
+  msg.innerHTML = !open ? "Done. No new entry from this setup until next weekend."
+    : o.half ? "Half is off. Stop is at your entry now. Let the rest run; close it at <b style='color:#fff'>" + ctD(o.tX) + "</b> if the stop doesn't hit first."
+    : "Enter at market now if you're taking it. Set the stop in Tradeify first. At the target, <b style='color:#fff'>close half and move the stop to entry</b>. Close the rest at <b style='color:#fff'>" + ctD(o.tX) + "</b>.";
   plan.innerHTML = levTiles(o, fmt, open, txt.entryNote || "break close", txt.tpNote || "3R", livePrice);
   if (open) {
     var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), qty = risk / o.R, notional = qty * o.entry, lev = notional / 5000;
@@ -995,12 +1013,12 @@ function renderExtra() {             // only the weekend gap is left (score 3.2)
   if (hist15.length < 100) return;
   var now = Date.now() / 1000, p = nyParts(Date.now()), IX = hIdx(), wd = (new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() + 6) % 7, h = p.h + p.mi / 60;
   var today = { y: p.y, m: p.m, d: p.d }, yd = nyDay(today, -1), yest = { y: yd[0], m: yd[1], d: yd[2] };
-  // this weekend's Sunday (Fri 5 PM NY through Mon 9:25 AM NY)
+  // this weekend's Sunday (Fri 5 PM NY through Mon 4 PM NY)
   var sunP = null;
   if (wd === 4 && h >= 17) { var a = nyDay(today, 2); sunP = { y: a[0], m: a[1], d: a[2] }; }
   else if (wd === 5) { var b = nyDay(today, 1); sunP = { y: b[0], m: b[1], d: b[2] }; }
   else if (wd === 6) sunP = today;
-  else if (wd === 0 && h < 9 + 25 / 60) sunP = yest;
+  else if (wd === 0 && h < 16) { var c2 = nyDay(today, -1); sunP = { y: c2[0], m: c2[1], d: c2[2] }; }
   var g = sunP ? gapDay(sunP, now, IX) : { state: "off" };
   xLast = { gap: g };
   var TG;
@@ -1012,7 +1030,7 @@ function renderExtra() {             // only the weekend gap is left (score 3.2)
   }
   else if (g.state === "small") TG = { word: "NO TRADE", sub: "gap " + (g.gap >= 0 ? "+" : "") + g.gap.toFixed(2) + "%", msg: "Under 0.5% from Friday's close. No gap trade this weekend." };
   else if (g.state === "nodata") TG = { word: "WAIT", sub: "price feed", msg: "Candles for Friday or Sunday are missing. Check again in a minute." };
-  else TG = { entryNote: "gap " + (g.gap >= 0 ? "+" : "") + g.gap.toFixed(2) + "%", tpNote: "1x gap" };
+  else TG = { entryNote: "gap " + (g.gap >= 0 ? "+" : "") + g.gap.toFixed(2) + "%", tpNote: g.half ? "half taken · rest to Mon 3 PM CT" : "1x gap: take half" };
   paintX("xgap", g, TG);
   tagRanges(); tpslPaint();
   var chip = document.getElementById("x-ext"), cs = document.getElementById("x-exts");
@@ -1033,7 +1051,7 @@ function tpslBox(p, o, tpR, waitNote) {      // one Tradeify TP/SL box: ids p+"t
 function tpslPaint() {
   tpslBox("", orbLast, 3, "P&amp;L is your Risk $ and 3x it. % shows when a signal fires (it depends on the stop).");
   var g = xLast && xLast.gap;
-  tpslBox("g", g && g.state === "signal" && !g.result ? g : null, 1, "P&amp;L is your Risk $ both ways (target = 1x the gap). % shows when the gap fires.");
+  tpslBox("g", g && g.state === "signal" && !g.result && !g.half ? g : null, 1, g && g.half ? "Half is off and the stop is at entry. No TP on the rest: close it at Mon 3 PM CT." : "TP = where to take half off (1x the gap), not a full close. Set the SL; at TP close half by hand and move the SL to entry. % shows when the gap fires.");
 }
 document.querySelectorAll(".tpsl .cp").forEach(function (b) {
   b.addEventListener("click", function () {
@@ -1155,7 +1173,7 @@ function rAt(o, px) { return ((px - o.entry) * o.side - 2 * o.entry * 0.0003) / 
 function rNow(o) { return rAt(o, livePrice); }
 var VOL_LAB = ["1.5–2x", "2–2.5x", "2.5–3.5x", "3.5x+"], ODDS_GAP = '<div style="height:10px"></div>';
 function resultLine(o, what) {
-  var w = o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : "closed on time";
+  var w = o.result === "target" ? "target hit" : o.result === "stop" ? "stopped out" : o.result === "be" ? "half taken, rest out at entry" : o.half ? "half taken, rest closed on time" : "closed on time";
   return '<div class="ores">' + what + ': <b>' + w + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "") + '</b></div>';
 }
 /* opening range odds in every state (BTC and ETH): waiting = overall past odds, live = volume bucket + from here, done = result + the odds it had */
@@ -1180,13 +1198,10 @@ function renderOrbOdds() {
 }
 function renderGapOdds() {
   var el = document.getElementById("gapodds"), g = xLast && xLast.gap; if (!el) return;
-  var e = ODDS.gap.entry, en = "From " + e[0] + " past weekend gap trades.";
+  var e = [258, 60, 52], en = "From 258 past weekend gap trades (BTC 2019–26), half off at 1x the gap, rest out Mon 3 PM CT. Hits target = the half got taken.";
   if (g && g.state === "signal" && g.result) { el.innerHTML = resultLine(g, "This weekend's result") + oddsHTML("Odds it had when it fired", e[1], e[2], en); return; }
   if (g && g.state === "signal") {
-    var h = oddsHTML("Live · past odds when it fired", e[1], e[2], en);
-    if (livePrice) { var hl = Math.max(0, (g.tX - Date.now() / 1000) / 3600), rn = rNow(g), c = oddsAt(ODDS.gap, hl, rn);
-      h += ODDS_GAP + oddsHTML("Live · past odds from here", c[1], c[2], c[0].toLocaleString() + " past spots like this: " + hl.toFixed(1) + "h left, " + (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R."); }
-    el.innerHTML = h; return;
+    el.innerHTML = oddsHTML("Live · past odds when it fired", e[1], e[2], en); return;
   }
   el.innerHTML = oddsHTML(g && g.state === "small" ? "No gap trade this weekend · odds when it fires" : "If it fires this weekend", e[1], e[2], en);
 }
