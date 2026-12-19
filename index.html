@@ -266,6 +266,9 @@
   .ofx { color:var(--muted); font-size:12px; text-decoration:none; background:rgba(19,23,34,.9); padding:4px 9px; border-radius:999px; }
   .ofx:hover { color:var(--text); }
   .ofstat { position:absolute; z-index:3; bottom:30px; left:10px; color:var(--amber); font-size:11.5px; pointer-events:none; }
+  #offlip { position:absolute; z-index:4; left:50%; top:96px; transform:translateX(-50%); max-width:88%; background:rgba(19,23,34,.96); border:1px solid var(--amber); border-radius:14px; padding:9px 14px 9px 14px; font-size:13px; color:var(--text); box-shadow:0 8px 24px rgba(0,0,0,.4); }
+  #offlip b { color:var(--amber); } #offlip .fx { margin-left:10px; cursor:pointer; color:var(--muted); background:none; border:0; font:inherit; }
+  #offlip .fs { display:block; color:var(--muted); font-size:11.5px; margin-top:2px; }
   #oftip { position:absolute; z-index:4; pointer-events:none; display:none; background:#0F0F17; border:1px solid rgba(255,255,255,.1); border-radius:8px; padding:5px 9px; font-size:12px; white-space:nowrap; }
 </style>
 </head>
@@ -301,9 +304,11 @@
         <span class="ofonly btns" id="ofmin"><button data-v="100000">$100K+</button><button data-v="250000">$250K+</button><button data-v="1000000">$1M+</button></span>
         <span class="ofonly oflegend"><i style="background:var(--blue)"></i>Buyers <i style="background:#A3ABB9"></i>Sellers</span>
         <span class="ofonly" id="of-tiles"></span>
+        <span class="ofonly btns" id="ofalert"><button title="Sound and phone-style pop-up when the flow flips after a fast move">Flip alerts</button></span>
         <a class="ofonly ofx" href="https://aggr.trade" target="_blank" rel="noopener" title="aggr.trade: full live tape, CVD and liquidations">aggr ↗</a>
       </div>
       <div class="ofonly ofstat" id="ofstat"></div>
+      <div class="ofonly" id="offlip" hidden></div>
     </div>
   </div>
 
@@ -1268,6 +1273,14 @@ function startFlow() {
       parse: function (m) { return (m.data || []).map(function (t) { return [+t.px, +t.sz * 0.01, t.side === "buy" ? 1 : -1, +t.ts]; }); } }
   };
   var status = {}, lastBy = {}, pend = {}, big = [], flow = [], bar = null, ready = false, off = nyOffsetSec();
+  var px = [], flips = [], lastFlip = { 1: 0, "-1": 0 }, alertsOn = localStorage.getItem("bb.ofalert") === "1", actx = null;
+  // Flip alert (not tested): after a fast move, the other side takes over the tape.
+  var F_MOVE = 0.5, F_MIN = 15, F_WIN = 60e3, F_SHARE = 0.62, F_USD = 1e6, F_BIG = 250e3, F_NEAR = 0.35, F_COOL = 5 * 60e3;
+  if (/[?&]fliptest/.test(location.search)) { F_MOVE = 0.01; F_SHARE = 0.5; F_USD = 1e4; F_BIG = 1e5; F_NEAR = 1; F_COOL = 60e3; }   // demo: fires easily
+  // seed the last 16 minutes of prices so the move check works right away
+  candles(60).then(function (c) { var cut = Date.now() - (F_MIN + 1) * 60e3;
+    var seed = c.filter(function (k) { return k.t * 1000 >= cut; }).map(function (k) { return [k.t * 1000, k.c]; });
+    px = seed.concat(px.filter(function (x) { return !seed.length || x[0] > seed[seed.length - 1][0]; })); }).catch(function () {});
   var ref = function () { return status.Coinbase === "ok" ? "Coinbase" : "Binance"; };
   var money = function (v) { return v >= 1e6 ? "$" + (v / 1e6).toFixed(1) + "M" : "$" + Math.round(v / 1e3) + "K"; };
 
@@ -1329,12 +1342,14 @@ function startFlow() {
       cs.setData(c.map(function (k) { return { time: k.t + off, open: k.o, high: k.h, low: k.l, close: k.c }; }));
       var L = c[c.length - 1]; bar = { time: L.t + off, open: L.o, high: L.h, low: L.l, close: L.c }; ready = true;
       chart.timeScale().setVisibleLogicalRange({ from: c.length - (G === 60 ? 90 : 120), to: c.length + 4 });
+      if (typeof paintMarkers === "function") paintMarkers();
     }).catch(function () { document.getElementById("ofstat").textContent = "Couldn't load past candles; live candles still build."; ready = true; });
   }
   loadHistory();
 
   function onTrade(ex, p, q, side, t) {
     var usd = p * q, sec = Math.floor(t / 1000) * 1000; lastBy[ex] = p;
+    if (ex === ref()) { if (px.length && px[px.length - 1][0] === sec) px[px.length - 1][1] = p; else px.push([sec, p]); }
     if (ex === ref() && ready) {
       var bt = Math.floor(t / (G * 1000)) * G + off;
       if (!bar || bt > bar.time) bar = { time: bt, open: p, high: p, low: p, close: p };
@@ -1357,6 +1372,7 @@ function startFlow() {
     for (k in pend) if (now - pend[k].last > MERGE) { flush(pend[k]); delete pend[k]; }
     while (big.length && big[0].t < now - KEEP) big.shift();
     while (flow.length && flow[0][0] < now - 16 * 60e3) flow.shift();
+    while (px.length && px[0][0] < now - (F_MIN + 1) * 60e3) px.shift();
     redraw();
   }, 250);
   setInterval(function () {
@@ -1366,6 +1382,7 @@ function startFlow() {
       var pct = b + s ? Math.round(100 * b / (b + s)) : 50;
       return '<div class="oft">Last ' + w[1] + '<div class="ob"><i style="width:' + pct + '%"></i></div><div class="on2"><span style="color:' + BUY + '">Buy ' + pct + '%</span><span style="color:' + SELL + '">' + (100 - pct) + '% Sell</span></div></div>';
     }).join("");
+    checkFlip(now);
     var down = Object.keys(FEEDS).filter(function (n) { return status[n] !== "ok"; });
     document.getElementById("ofstat").textContent = down.length ? "Not connected: " + down.join(", ") + " (retrying)" : "";
   }, 1000);
@@ -1380,6 +1397,69 @@ function startFlow() {
   }
   Object.keys(FEEDS).forEach(connect);
 
+  function checkFlip(now) {
+    if (px.length < 10 || now - px[0][0] < (F_MIN - 1) * 60e3) return;   // needs ~15 min of prices
+    var start = px[0][1], cur = px[px.length - 1][1], hi = -1e12, lo = 1e12;
+    px.forEach(function (x) { hi = Math.max(hi, x[1]); lo = Math.min(lo, x[1]); });
+    var up = (hi - start) / start * 100, dn = (start - lo) / start * 100, dir = 0, move = 0;
+    // a fast move up, still near its top (or down, near its bottom)
+    if (up >= F_MOVE && (hi - cur) <= F_NEAR * (hi - start)) { dir = 1; move = up; }
+    else if (dn >= F_MOVE && (cur - lo) <= F_NEAR * (start - lo)) { dir = -1; move = dn; }
+    if (!dir) return;
+    var b = 0, s = 0, bigOther = 0;
+    flow.forEach(function (f) { if (f[0] >= now - F_WIN) { b += f[1]; s += f[2]; } });
+    big.forEach(function (x) { if (x.t >= now - F_WIN && x.side === -dir) bigOther = Math.max(bigOther, x.usd); });
+    var other = dir > 0 ? s : b, share = b + s ? other / (b + s) : 0;
+    if (other < F_USD || share < F_SHARE || bigOther < F_BIG) return;
+    if (now - lastFlip[dir] < F_COOL) return;
+    lastFlip[dir] = now;
+    var f = { t: now, dir: dir, move: move, share: share, other: other, bigOther: bigOther, price: cur };
+    flips.push(f); if (flips.length > 30) flips.shift();
+    paintMarkers(); showFlip(f);
+  }
+  function showFlip(f) {
+    var who = f.dir > 0 ? "Sellers" : "Buyers", where = f.dir > 0 ? "top of a fast move up" : "bottom of a fast move down";
+    var when = new Date(f.t).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+    var box = document.getElementById("offlip"); box.hidden = false;
+    box.innerHTML = "<b>Flip: " + who + " took over</b> at the " + where + '<button class="fx" title="Close">✕</button>' +
+      '<span class="fs">' + (f.dir > 0 ? "+" : "−") + f.move.toFixed(2) + "% in " + F_MIN + " min · " + Math.round(f.share * 100) + "% " + who.toLowerCase() +
+      " in the last minute (" + money(f.other) + "), biggest " + money(f.bigOther) + " · " + when + " NY · not tested, not a signal</span>";
+    box.querySelector(".fx").onclick = function () { box.hidden = true; };
+    clearTimeout(showFlip._t); showFlip._t = setTimeout(function () { box.hidden = true; }, 90e3);
+    if (!alertsOn) return;
+    chime();
+    try { if (window.Notification && Notification.permission === "granted")
+      new Notification("BTC flip: " + who + " took over", { body: (f.dir > 0 ? "+" : "−") + f.move.toFixed(2) + "% in " + F_MIN + " min, then " + Math.round(f.share * 100) + "% " + who.toLowerCase() + " in a minute.", tag: "bb-flip" }); } catch (e) {}
+  }
+  function chime() {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.18, 0.36].forEach(function (d, i) {
+        var o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + d;
+        o.frequency.value = [880, 660, 880][i]; o.connect(g); g.connect(actx.destination);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.start(t); o.stop(t + 0.17);
+      });
+    } catch (e) {}
+  }
+  function paintMarkers() {
+    cs.setMarkers(flips.map(function (f) {
+      return { time: Math.floor(f.t / (G * 1000)) * G + off, position: f.dir > 0 ? "aboveBar" : "belowBar",
+               color: "#D4A657", shape: f.dir > 0 ? "arrowDown" : "arrowUp", text: f.dir > 0 ? "Sellers flip" : "Buyers flip" };
+    }));
+  }
+  (function () {
+    var box = document.getElementById("ofalert"), btn = box.querySelector("button");
+    function paint() { btn.classList.toggle("on", alertsOn); btn.textContent = alertsOn ? "Flip alerts on" : "Flip alerts off"; }
+    btn.onclick = function () {
+      alertsOn = !alertsOn; localStorage.setItem("bb.ofalert", alertsOn ? "1" : "0"); paint();
+      if (alertsOn) {
+        actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.resume) actx.resume(); chime();   // sound needs this tap first
+        if (window.Notification && Notification.permission === "default") Notification.requestPermission();
+      }
+    };
+    paint();
+  })();
   function pills(id, attr, get, set) {
     var box = document.getElementById(id);
     function paint() { box.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", +b.dataset[attr] === get()); }); }
