@@ -338,14 +338,14 @@
         <ul>
           <li><b>Stop</b> at the other side of the range, never tighter. Size = risk ÷ stop (the box above does it).</li>
           <li><b>Don't close by hand.</b> Target 3R, or out at 3 PM CT.</li>
-          <li><b>Skip FOMC days</b> (it lost −0.49R a trade on them). Fed days show in News today.</li>
+          <li><b>Skip news days:</b> CPI, jobs report and Fed days (the card says SKIP). They lost money as a group; skipping them took the 5K pass odds at $60 from 44% to 52%.</li>
           <li><b>5x cap windows</b> (Tradeify): 10 min before to 10 min after big US reports (CPI, PPI, jobs, GDP, Retail Sales, PCE, FOMC), and from <b>Fri 3:45 PM CT</b> until markets reopen (holidays: 3:45 PM CT the trading day before). Over 5x when one opens: cut to 5x if you're up to 1% under your start balance, closed if more. Limit orders over 5x are canceled; TP/SL stay. The card is out by 3 PM CT, so the weekend window never catches it.</li>
           <li><b>7 days with no trade</b> breaches the account. The card can go 7–8 days quiet.</li>
           <li>Optional: breakeven at +1R (fewer fails, slower) or at +2R (about the same as the card).</li>
         </ul>
       </div>
       <details class="more" data-k="orbrules"><summary>Rules</summary>
-        <div class="how">Weekdays. Range = 9:30–10:00 New York (8:30–9:00 CT). Signal = first 15m <b>close</b> outside it before noon, with volume 1.5x normal. Stop: other side of the range. Target: 3x. Out by 4 PM NY (3 PM CT). Seven years at the real 0.030% fee: about +0.14R a trade (score 3.86), about half the trades lose. Skip FOMC days.</div>
+        <div class="how">Weekdays. Range = 9:30–10:00 New York (8:30–9:00 CT). Signal = first 15m <b>close</b> outside it before noon, with volume 1.5x normal. Stop: other side of the range. Target: 3x. Out by 4 PM NY (3 PM CT). Seven years at the real 0.030% fee: about +0.14R a trade (score 3.86), about half the trades lose. Skip CPI, jobs report and Fed days (tested 2026-12-20).</div>
       </details>
     </div>
 
@@ -870,16 +870,27 @@ function orbDay(y, m, d, arr) {
   o.state = idx[tNoon - 900] != null || now >= tNoon + 900 ? "nobreak" : "watching";
   return o;
 }
+var NEWS_DAYS = {  // Opening range skips these (tested 2026-12-20). CPI + jobs: bls.gov schedules; Fed: federalreserve.gov (revised 2026-11-12)
+  "2026-12-10": "CPI",
+  "2027-01-08": "jobs report", "2027-01-13": "CPI", "2027-01-27": "Fed day", "2027-02-05": "jobs report", "2027-02-11": "CPI",
+  "2027-03-05": "jobs report", "2027-03-10": "CPI", "2027-03-17": "Fed day", "2027-04-02": "jobs report", "2027-04-13": "CPI", "2027-04-28": "Fed day",
+  "2027-05-07": "jobs report", "2027-05-12": "CPI", "2027-06-04": "jobs report", "2027-06-09": "Fed day", "2027-06-10": "CPI",
+  "2027-07-02": "jobs report", "2027-07-14": "CPI", "2027-07-28": "Fed day", "2027-08-06": "jobs report", "2027-08-11": "CPI",
+  "2027-09-03": "jobs report", "2027-09-14": "CPI", "2027-09-15": "Fed day", "2027-10-08": "jobs report", "2027-10-14": "CPI",
+  "2027-11-05": "jobs report", "2027-11-10": "CPI", "2027-11-17": "Fed day", "2027-12-03": "jobs report", "2027-12-10": "CPI"
+};
+function newsDay(p) { var k = p.y + "-" + String(p.m).padStart(2, "0") + "-" + String(p.d).padStart(2, "0"); return NEWS_DAYS[k] || null; }
 function renderOrb() {
   if (hist15.length < 100) return;
   try { renderExtra(); } catch (e) { console.error(e); }
   var p = nyParts(Date.now()), o = orbDay(p.y, p.m, p.d), dir = document.getElementById("orbdir"), sub = document.getElementById("orbsub"),
       msg = document.getElementById("orbmsg"), plan = document.getElementById("orbplan"), sz = document.getElementById("orbsize");
   var ct = function (t) { return new Date(t * 1000).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }) + " CT"; };
-  var gx = xLast && xLast.gap, gapOpen = o.state === "signal" && openAt(gx, o.breakT + 900);
-  orbLast = o.state === "signal" && !o.result && !gapOpen ? o : null; orbNow = o; plan.innerHTML = "";
+  var gx = xLast && xLast.gap, gapOpen = o.state === "signal" && openAt(gx, o.breakT + 900), news = o.state !== "weekend" ? newsDay(p) : null;
+  orbLast = o.state === "signal" && !o.result && !gapOpen && !news ? o : null; orbNow = o; plan.innerHTML = "";
   var word = o.side > 0 ? "BULLISH" : "BEARISH", title = "Bias Board";
   if (o.state === "weekend") { dir.textContent = "OFF"; dir.className = "dir wait"; sub.textContent = "weekend"; msg.textContent = "No trades Saturday or Sunday. Next range forms Monday 8:30–9:00 CT."; }
+  else if (news) { dir.textContent = "SKIP"; dir.className = "dir wait"; sub.textContent = news + " today"; msg.textContent = "News day (" + news + "): no opening range trade today. Tested 2019–26, skipping CPI, jobs report and Fed days took it from +0.11R to +0.14R a trade, and the 5K pass odds at $60 from 44% to 52%."; }
   else if (o.state === "before") { dir.textContent = "WAIT"; dir.className = "dir wait"; sub.textContent = "range forms at " + ct(o.t930); msg.textContent = "Nothing to do yet. The range is the high and low from " + ct(o.t930) + " to " + ct(o.t10) + "."; }
   else if (o.state === "forming" || o.state === "nodata") { dir.textContent = "WAIT"; dir.className = "dir wait"; sub.textContent = "range forming"; msg.textContent = "Marking the high and low until " + ct(o.t10) + ". Don't trade inside it."; }
   else if (o.state === "watching") {
