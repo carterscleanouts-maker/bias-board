@@ -121,6 +121,15 @@
     .grid.one { grid-template-rows:75vh; }
     .chips .k, header .tag { display:none; }
   }
+  /* a mouse-sized window between phone and desktop width (the Station desk's middle pane): the charts swallow the scroll wheel,
+     so nothing may sit below the fold: all four charts share the window's height, and the panel scrolls inside its own strip */
+  @media (min-width: 701px) and (max-width: 1000px) {
+    .app { height:calc(100% - 40px); grid-template-rows:minmax(0,1fr) minmax(0,34%); }
+    .app.nopanel { height:calc(100% - 40px); grid-template-rows:minmax(0,1fr); }
+    .grid.focus { grid-template-columns:1fr 1fr 1fr; grid-template-rows:3fr 2fr; grid-template-areas:"m m m" "h1 h4 d"; }
+    .grid.quad { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:"d h4" "h1 m"; }
+    .grid.one { grid-template-rows:1fr; }
+  }
   .tdy { color:var(--blue); text-decoration:none; font-size:12px; border:1px solid var(--line); border-radius:6px; padding:3px 9px; }
   /* phone (Carter trades from his phone): cards first, one 15m chart under them, the page scrolls */
   @media (max-width: 700px) {
