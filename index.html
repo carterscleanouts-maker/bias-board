@@ -396,6 +396,13 @@
       <div class="size">Risk $<input class="xrisk" type="number" min="1" step="5" value="10"> → <span class="xsz" style="display:contents"></span></div>
       <div class="how xtpsl"></div><div class="how xodds"></div>
     </div>
+    <div class="card xcard strat" id="xprem">
+      <h3>Coinbase premium <span class="meta"><span class="pill" title="Tested 2026-12-20: Coinbase BTC price vs Binance, checked each hour against its last 30 days. When it is 2 or more standard deviations out, go the same way. Stop 1 daily ATR, no target, out after 72 hours, one trade at a time. 433 trades, +0.19R, 7 of 7 years up, and it held on 2017-19 years it had never seen.">Tested ⓘ</span><span class="xwhen"></span></span></h3>
+      <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
+      <div class="how xmsg"></div><div class="plan xplan"></div>
+      <div class="size">Risk $<input class="xrisk" type="number" min="1" step="5" value="40"> → <span class="xsz" style="display:contents"></span></div>
+      <div class="how xtpsl"></div><div class="how xodds"></div>
+    </div>
     <div class="card xcard" id="xgap">
       <h3>Weekend gap <span class="meta"><span class="pill x" title="Extra tested trade. Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone (seen BTC 2019–26 and unseen BTC 2016–19). Tested 2026-12-18: half off at 1x the gap, stop to entry, rest out Mon 3 PM CT = +0.21R a trade, 60% green, 6/7 years up. If it's still open when Monday's opening range fires, skip the opening range.">Extra ⓘ</span><span class="xwhen"></span></span></h3>
       <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
@@ -1171,7 +1178,80 @@ function renderSess() {
   });
   stratOrder();
 }
-var STRATS = ["orbcard", "xasia", "xlon", "xgap"], stratSt = { auto: true, order: null, folded: null };
+
+/* ---------- Coinbase premium card (2026-12-22). Rule = newdata_lab.py P2 (Binance reference): each hour, premium =
+   Coinbase close / Binance BTCUSDT close - 1; z against the 720 hours before (needs 500+); |z| >= 2 -> go with it at that
+   hour's close. Stop = 1 daily ATR(14, finished UTC days). No target. Out after 72h. One trade at a time. ---------- */
+var PREM_Z = /[?&]premtest/.test(location.search) ? 0.5 : 2, premLast = null;   // ?premtest = demo: fires easily
+function loadPrem() {
+  var now = Math.floor(Date.now() / 1000), iso = function (t) { return new Date(t * 1000).toISOString(); }, reqs = [];
+  var cbGet = function (g, a, b) { return fetch(API + g + "&start=" + iso(a) + "&end=" + iso(b)).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); };
+  for (var k = 0; k < 4; k++) reqs.push(cbGet(3600, now - (k + 1) * 290 * 3600, now - k * 290 * 3600));
+  reqs.push(fetch("https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=1000").then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }));
+  reqs.push(cbGet(86400, now - 40 * 86400, now));
+  return Promise.all(reqs).then(function (r) {
+    var m = {}, bn = {}; r.slice(0, 4).forEach(function (pg) { pg.forEach(function (c) { m[c[0]] = { t: c[0], l: c[1], h: c[2], c: c[4] }; }); });
+    r[4].forEach(function (x) { bn[Math.floor(x[0] / 1000)] = +x[4]; });
+    var cb = Object.keys(m).map(function (x) { return m[x]; }).filter(function (c) { return c.t + 3600 <= now; }).sort(function (a, b) { return a.t - b.t; });
+    var days = r[5].map(function (c) { return { t: c[0], l: c[1], h: c[2], c: c[4] }; }).sort(function (a, b) { return a.t - b.t; });
+    var atrAt = function (T) {
+      var d = days.filter(function (x) { return x.t + 86400 <= T; }).slice(-15); if (d.length < 15) return null;
+      var sum = 0; for (var i = 1; i < 15; i++) sum += Math.max(d[i].h - d[i].l, Math.abs(d[i].h - d[i - 1].c), Math.abs(d[i].l - d[i - 1].c)); return sum / 14;
+    };
+    var hs = cb.filter(function (c) { return bn[c.t] != null; }), prem = hs.map(function (c) { return c.c / bn[c.t] - 1; }), out = { hours: hs.length, trades: [] }, busy = 0;
+    for (var i = 0; i < hs.length; i++) {
+      var a = Math.max(0, i - 720), n = i - a; if (n <= 500) continue;
+      var mean = 0, sd = 0, j; for (j = a; j < i; j++) mean += prem[j]; mean /= n; for (j = a; j < i; j++) sd += (prem[j] - mean) * (prem[j] - mean); sd = Math.sqrt(sd / n);
+      if (!(sd > 0)) continue;
+      var z = (prem[i] - mean) / sd, T = hs[i].t + 3600; out.z = z; out.zT = T;
+      if (Math.abs(z) < PREM_Z || T < busy) continue;
+      var R = atrAt(T); if (!R) continue;
+      var sde = z > 0 ? 1 : -1, o = { side: sde, z: z, sigT: T, entry: hs[i].c, R: R, stop: hs[i].c - sde * R, tX: T + 259200, result: null }, lastC = o.entry;
+      cb.forEach(function (c) {
+        if (c.t < T || c.t >= o.tX || o.result) return;
+        if (sde > 0 ? c.l <= o.stop : c.h >= o.stop) { o.result = "stop"; o.exit = o.stop; o.exitT = c.t + 3600; } else lastC = c.c;
+      });
+      if (!o.result && now >= o.tX) { o.result = "time"; o.exit = lastC; o.exitT = o.tX; }
+      if (o.exit != null) o.r = (o.exit - o.entry) * sde / R;
+      out.trades.push(o); busy = o.result ? o.exitT : Infinity;
+    }
+    premLast = out;
+  }).catch(function (e) { premLast = premLast || { err: true }; console.error(e); }).then(function () { try { renderPrem(); } catch (e) { console.error(e); } });
+}
+function renderPrem() {
+  var card = document.getElementById("xprem"), q = function (c) { return card.querySelector(c); }, P = premLast;
+  var dir = q(".xdir"), sub = q(".xsub"), msg = q(".xmsg"), plan = q(".xplan"), sz = q(".xsz"), tp = q(".xtpsl"), risk = Math.max(0, +q(".xrisk").value || 0);
+  q(".xodds").textContent = "433 past trades: +0.19R average, 7 of 7 years up, and it held on 3 older years it had never seen. About 5 trades a month. With the opening range at $40 risk each: 67% pass, 28% fail on the 5K.";
+  plan.innerHTML = ""; tp.innerHTML = ""; sz.innerHTML = '<b class="wait">size shows on a signal</b>';
+  var w = "WAIT", cl = "wait", st = "", m = "";
+  sLast.prem = { open: false };
+  if (!P) { st = "loading"; }
+  else if (P.err || P.z == null) { st = "price feed"; m = "Couldn't load the hourly Coinbase and Binance prices. It tries again in 5 minutes."; }
+  else {
+    var t = P.trades[P.trades.length - 1], zs = (P.z >= 0 ? "+" : "") + P.z.toFixed(2);
+    if (t && !t.result) {
+      var late = (Date.now() / 1000 - t.sigT) / 3600, pct = t.R / t.entry * 100, rn = livePrice ? (livePrice - t.entry) * t.side / t.R : null;
+      sLast.prem.open = true; w = t.side > 0 ? "BULLISH" : "BEARISH"; cl = t.side > 0 ? "long" : "short";
+      st = "signal " + ctD(t.sigT) + " · z " + (t.z >= 0 ? "+" : "") + t.z.toFixed(1);
+      m = "Enter at market if you're taking it, and set the stop in Tradeify first. No target: close it at <b style='color:#fff'>" + ctD(t.tX) + "</b> if the stop doesn't hit. One trade at a time: skip the opening range while this is open." +
+        (late > 1.2 ? " This signal is " + Math.round(late) + " hours old. Entries up to an hour late tested fine; later than that wasn't tested." : "");
+      plan.innerHTML = tilesHTML([{ l: "Entry", v: fmt(t.entry), s: "the hour's close" }, { l: "Stop", v: fmt(t.stop), s: fmt(t.R) + " risk · " + pct.toFixed(2) + "%" }, { l: "Out by", v: ctD(t.tX).replace(" CT", ""), s: "72 hours · no target" }]
+        .concat(rn == null ? [] : [{ l: "Now", v: fmt(livePrice), s: (rn >= 0 ? "+" : "") + rn.toFixed(2) + "R", now: true }]));
+      if (risk) {
+        var qty = risk / t.R, notional = qty * t.entry, lev = notional / 5000;
+        sz.innerHTML = "<b>" + qty.toFixed(4) + " BTC</b><b>" + fmt(notional) + "</b><b>" + lev.toFixed(1) + "x</b><span class=\"sn\">" + levNote(lev) + "</span>";
+        tp.innerHTML = "Tradeify SL <b style='color:#fff'>−$" + Math.round(risk) + "</b> (" + pct.toFixed(2) + "%) · no TP";
+      }
+    } else {
+      st = "premium z " + zs + " · needs ±" + PREM_Z;
+      m = "Checked at the top of every hour (last: " + ctT(P.zT) + "). It fires when Coinbase's price is unusually far above or below Binance's, compared with the last 30 days." +
+        (t ? " Last trade: " + (t.side > 0 ? "long" : "short") + " " + new Date(t.sigT * 1000).toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric" }) + ", " + (t.result === "stop" ? "stopped out" : "closed on time") + " " + (t.r >= 0 ? "+" : "") + t.r.toFixed(2) + "R." : "");
+    }
+  }
+  dir.textContent = w; dir.className = "dir " + cl + " xdir"; sub.textContent = st; msg.innerHTML = m;
+  if (typeof stratOrder === "function") stratOrder();
+}
+var STRATS = ["orbcard", "xasia", "xlon", "xgap", "xprem"], stratSt = { auto: true, order: null, folded: null };
 try { var _ss = JSON.parse(localStorage.getItem("bb.strat")); if (_ss) stratSt = _ss; } catch (e) {}
 function stratSave() { try { localStorage.setItem("bb.strat", JSON.stringify(stratSt)); } catch (e) {} }
 function stratRank() {                    // open trade first, then a session that is live now, then whichever starts soonest
@@ -1185,12 +1265,14 @@ function stratRank() {                    // open trade first, then a session th
   r.orbcard = [o.state === "signal" && !o.result ? 0 : o.state === "forming" || o.state === "watching" ? 1 : 2, nextOrb];
   r.xgap = [g && g.state === "signal" && !g.result ? 0 : 2, nextGap];
   SCARDS.forEach(function (c) { var s = sLast[c.k] || {}; r[c.id] = [s.open ? 0 : s.live ? 1 : 2, s.next || Infinity]; });
+  r.xprem = [sLast.prem && sLast.prem.open ? 0 : 2, Infinity];
   return STRATS.slice().sort(function (x, y) { return r[x][0] - r[y][0] || r[x][1] - r[y][1]; });
 }
 function stratOrder() {
   var ord = stratSt.auto || !stratSt.order ? stratRank() : stratSt.order.filter(function (x) { return STRATS.indexOf(x) >= 0; }).concat(STRATS.filter(function (x) { return stratSt.order.indexOf(x) < 0; }));
   if (!stratSt.folded) { stratSt.folded = {}; ord.forEach(function (id, i) { stratSt.folded[id] = i > 0; }); stratSave(); }   // first time: only the top one is open
   ord.forEach(function (id, i) {
+    if (stratSt.folded[id] == null) stratSt.folded[id] = true;     // a card added later starts closed
     var c = document.getElementById(id); c.style.order = i + 1; c.classList.toggle("folded", !!stratSt.folded[id]);
     var d = c.querySelector(".dir"), f = c.querySelector(".fstat"); if (d && f) f.textContent = d.textContent;
   });
@@ -1215,13 +1297,14 @@ function stratOrder() {
     });
   });
   document.getElementById("stratauto").onclick = function () { stratSt.auto = !stratSt.auto; if (!stratSt.auto) stratSt.order = stratRank(); stratSave(); stratOrder(); };
-  SCARDS.forEach(function (cfg) {
+  SCARDS.concat([{ id: "xprem", k: "prem" }]).forEach(function (cfg) {
     var inp = document.querySelector("#" + cfg.id + " .xrisk");
     try { var v = localStorage.getItem("bb.risk." + cfg.k); if (v) inp.value = v; } catch (e) {}
-    inp.addEventListener("input", function () { try { localStorage.setItem("bb.risk." + cfg.k, inp.value); } catch (e) {} try { renderSess(); } catch (e) {} });
+    inp.addEventListener("input", function () { try { localStorage.setItem("bb.risk." + cfg.k, inp.value); } catch (e) {} try { renderSess(); renderPrem(); } catch (e) {} });
     inp.addEventListener("click", function (e) { e.stopPropagation(); });
   });
 })();
+renderPrem(); loadPrem(); setInterval(loadPrem, 300000);
 function tpslBox(p, o, tpR, waitNote) {      // one Tradeify TP/SL box: ids p+"tpU" etc.; o = the open trade or null
   var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), pct = o ? o.R / o.entry * 100 : null;
   var set = function (id, txt, copy, sub) { var b = document.getElementById(p + id); if (!b) return; b.dataset.copy = copy == null ? "" : copy; b.disabled = copy == null; b.innerHTML = txt + (sub ? "<small>" + sub + "</small>" : ""); };
