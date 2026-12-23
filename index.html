@@ -1810,9 +1810,13 @@ function startFlow() {
     }, Promise.resolve()).then(function () { if (!more) return fillFromOkx(my); }).catch(function (e) { console.error(e); failed = true; }).then(function () {
       if (my !== loadN) return;
       busy = false; paint();
+      if (keepV && !again && !more && !failed) { var kv = keepV; keepV = null; chart.timeScale().setVisibleLogicalRange({ from: ctimes.length + kv.a, to: ctimes.length + kv.b }); }
       if (failed) retryT = setTimeout(repair, 5000); else if (again || more) repair();
     });
   }
+  var keepV = null;                             // where he was before a self-update; held until the older candles are in
+  try { keepV = JSON.parse(sessionStorage.getItem("bb.keepview")); sessionStorage.removeItem("bb.keepview"); if (keepV && Date.now() - keepV.t > 60000) keepV = null; } catch (e) {}
+  ["pointerdown", "wheel"].forEach(function (n) { el.addEventListener(n, function () { keepV = null; }, { passive: true, capture: true }); });
   function paint() {
     var end = slot(Date.now() / 1000), t = first, out = [], prev = null, fill = [], n0 = ctimes.length, old0 = ctimes[0];
     while (t <= end && !(store[t] && store[t].o)) t += G;                        // start at the oldest candle we really have
@@ -1831,6 +1835,7 @@ function startFlow() {
     var L = out[out.length - 1]; bar = { time: L.t + off, open: L.o, high: L.h, low: L.l, close: L.c };
     if (vr) { var sh = vr.to >= n0 - 1 ? out.length - n0 : (old0 - ctimes[0]) / G; ts.setVisibleLogicalRange({ from: vr.from + sh, to: vr.to + sh }); }   // stay where he was looking
     else ts.setVisibleLogicalRange({ from: out.length - (G === 60 ? 90 : 120), to: out.length + 4 });
+    if (keepV && keepV.g === G) ts.setVisibleLogicalRange({ from: out.length + keepV.a, to: out.length + keepV.b });
     painted = true; resetView = false;
     if (typeof paintMarkers === "function") paintMarkers();
     var b = fill.length - 1, a = b; while (a > 0 && fill[a] - fill[a - 1] === G) a--;
@@ -2043,6 +2048,31 @@ function startFlow() {
   }
   pills("ofmin", "v", function () { return minUsd; }, function (v) { minUsd = v; localStorage.setItem("bb.ofmin", v); });
   pills("oftf", "g", function () { return G; }, function (v) { if (v === G) return; G = v; localStorage.setItem("bb.oftf", v); loadHistory(); });
+  // ---- the board updates itself (2026-12-23): an open board used to keep running old code for days. Every 5 minutes it asks
+  // whether a newer page is live; if so it reloads once nobody has touched it for a minute, keeping the candle size and place.
+  (function () {
+    var mine = Date.parse(document.lastModified), touched = Date.now(), waiting = 0;
+    ["pointerdown", "pointermove", "keydown", "wheel"].forEach(function (n) { window.addEventListener(n, function () { touched = Date.now(); }, { passive: true }); });
+    function go() {
+      var last = 0; try { last = +sessionStorage.getItem("bb.updated") || 0; } catch (e) {}
+      if (Date.now() - last < 15 * 60e3) return;                                 // a slow server copy must never cause a reload loop
+      try {
+        sessionStorage.setItem("bb.updated", Date.now());
+        var v = chart.timeScale().getVisibleLogicalRange();
+        if (v && painted) sessionStorage.setItem("bb.keepview", JSON.stringify({ g: G, a: v.from - ctimes.length, b: v.to - ctimes.length, t: Date.now() }));
+      } catch (e) { return; }
+      var u = new URL(location.href); u.searchParams.delete("tf"); history.replaceState(null, "", u);   // ?tf=15 would switch his candle size back
+      location.reload();
+    }
+    function check() {
+      if (!mine || !/^http/.test(location.protocol)) return;
+      fetch(location.pathname, { method: "HEAD", cache: "no-store" }).then(function (r) {
+        var t = Date.parse(r.headers.get("last-modified")); if (r.ok && t > mine + 1500) waiting = 1;
+      }).catch(function () {});
+    }
+    setInterval(check, window.bbUpdMs || 5 * 60e3); ["focus", "online"].forEach(function (n) { window.addEventListener(n, check); });
+    setInterval(function () { if (waiting && !alertsOn && (document.hidden || Date.now() - touched > (window.bbIdleMs || 60e3))) go(); }, window.bbUpdMs || 5000);   // flip alerts on: a reload would mute their sound, so wait
+  })();
 }
 </script>
 </body>
