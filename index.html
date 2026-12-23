@@ -1550,8 +1550,7 @@ function startFlow() {
   var FEEDS = {
     Coinbase: { url: "wss://ws-feed.exchange.coinbase.com", sub: { type: "subscribe", product_ids: ["BTC-USD"], channels: ["matches"] },
       parse: function (m) { return m.type === "match" ? [[+m.price, +m.size, m.side === "sell" ? 1 : -1, Date.parse(m.time)]] : []; } },
-    Binance: { url: "wss://fstream.binance.com/ws/btcusdt@aggTrade", sub: null,
-      parse: function (m) { return m.e === "aggTrade" ? [[+m.p, +m.q, m.m ? -1 : 1, m.T]] : []; } },
+    // no Binance: it sends nothing to US connections (checked 2026-12-23)
     Bybit: { url: "wss://stream.bybit.com/v5/public/linear", sub: { op: "subscribe", args: ["publicTrade.BTCUSDT"] }, ping: '{"op":"ping"}',
       parse: function (m) { return (m.data || []).map(function (t) { return [+t.p, +t.v, t.S === "Buy" ? 1 : -1, +t.T]; }); } },
     OKX: { url: "wss://ws.okx.com:8443/ws/v5/public", sub: { op: "subscribe", args: [{ channel: "trades", instId: "BTC-USDT-SWAP" }] }, ping: "ping",
@@ -1591,7 +1590,9 @@ function startFlow() {
         target.useMediaCoordinateSpace(function (s) {
           var ctx = s.context, ts = chart.timeScale(), sp = ts.options().barSpacing;
           drawn = [];
-          big.filter(function (b) { return b.usd >= minUsd; }).sort(function (a, c) { return a.usd - c.usd; }).forEach(function (b) {
+          var vr = ts.getVisibleLogicalRange(); if (!vr || !ctimes.length) return;   // only what's on screen: there are tens of thousands saved
+          var tA = (ctimes[0] + (vr.from - 3) * G) * 1000, tB = (ctimes[0] + (vr.to + 3) * G) * 1000;
+          big.filter(function (b) { return b.t >= tA && b.t <= tB && b.usd >= minUsd; }).sort(function (a, c) { return a.usd - c.usd; }).forEach(function (b) {
             var m = Math.floor(b.t / (G * 1000)) * G, x0 = ts.timeToCoordinate(m + off), y = cs.priceToCoordinate(b.p);
             if (x0 == null || y == null) return;
             var x = x0 + ((b.t / 1000 - m) / G - 0.5) * sp, r = Math.max(3, Math.min(42, 3 + Math.sqrt(b.usd / minUsd) * 4.5));
@@ -1857,8 +1858,8 @@ function startFlow() {
   function onTrade(ex, p, q, side, t) {
     var usd = p * q, sec = Math.floor(t / 1000) * 1000; lastBy[ex] = p; lastAt[ex] = Date.now();
     if (ex !== "Coinbase" && cbFresh()) { var df = p - lastBy.Coinbase; basis[ex] = basis[ex] == null ? df : basis[ex] * 0.98 + df * 0.02; }
-    if (ex === "Coinbase" || (ex === "Binance" && !cbFresh() && basis.Binance != null)) {
-      var P = ex === "Coinbase" ? p : p - basis.Binance;
+    if (ex === "Coinbase" || (ex === "OKX" && !cbFresh() && basis.OKX != null)) {
+      var P = ex === "Coinbase" ? p : p - basis.OKX;
       if (px.length && px[px.length - 1][0] === sec) px[px.length - 1][1] = P; else px.push([sec, P]);
       liveCandle(P, t);
     }
@@ -1902,13 +1903,14 @@ function startFlow() {
   });
   function addBig(b) { if (seen[b.id]) return; seen[b.id] = 1; big.push(b); saveBubble(b); }
   // the Mac recorder (~/flow-recorder) records 24/7; pull whatever this browser missed while the board was closed
-  var recOn = false, recSince = 0;
+  var recOn = false, recGot = 0, recHoles = 0;   // recGot = how many of the recorder's bubbles we have, so filled-in old ones arrive too
   function syncRecorder() {
-    fetch("http://127.0.0.1:47900/bubbles?since=" + recSince, { cache: "no-store" })
+    fetch("http://127.0.0.1:47900/bubbles?after=" + recGot, { cache: "no-store" })
       .then(function (r) { return r.json(); })
       .then(function (d) {
         recOn = true; var added = 0;
-        (d.bubbles || []).forEach(function (b) { if (!seen[b.id]) { addBig(b); added++; } recSince = Math.max(recSince, b.t); });
+        (d.bubbles || []).forEach(function (b) { if (!seen[b.id]) { addBig(b); added++; } });
+        recGot = d.count; recHoles = d.holes || 0;
         if (added) { big.sort(function (a, c) { return a.t - c.t; }); redraw(); }
       })
       .catch(function () { recOn = false; });
@@ -1936,7 +1938,7 @@ function startFlow() {
     checkFlip(now);
     var down = Object.keys(FEEDS).filter(function (n) { return status[n] !== "ok"; });
     document.getElementById("ofstat").textContent = down.length ? "Not connected: " + down.join(", ") + " (retrying)" : gapNote;
-    var sv = document.getElementById("ofsaved"); if (sv) { sv.textContent = big.length.toLocaleString("en-US") + " saved" + (big.length ? " since " + new Date(big[0].t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "") + (recOn ? " · Mac recorder on" : " · Mac recorder off"); sv.title = recOn ? "Your Mac records every big trade 24/7, even with the board closed" : "Bubbles are only saved while the board is open (the Mac recorder isn't reachable from this device)"; }
+    var sv = document.getElementById("ofsaved"); if (sv) { sv.textContent = big.length.toLocaleString("en-US") + " saved" + (big.length ? " since " + new Date(big[0].t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "") + (recOn ? " · Mac recorder on" + (recHoles ? ", filling gaps" : "") : " · Mac recorder off"); sv.title = recOn ? "Your Mac records every big trade 24/7, even with the board closed" : "Bubbles are only saved while the board is open (the Mac recorder isn't reachable from this device)"; }
   }, 1000);
 
   var kill = {}, lastMsg = {};
