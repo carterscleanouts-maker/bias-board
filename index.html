@@ -1557,7 +1557,7 @@ function startFlow() {
     OKX: { url: "wss://ws.okx.com:8443/ws/v5/public", sub: { op: "subscribe", args: [{ channel: "trades", instId: "BTC-USDT-SWAP" }] }, ping: "ping",
       parse: function (m) { return (m.data || []).map(function (t) { return [+t.px, +t.sz * 0.01, t.side === "buy" ? 1 : -1, +t.ts]; }); } }
   };
-  var status = {}, lastBy = {}, pend = {}, big = [], flow = [], bar = null, ready = false, off = nyOffsetSec();
+  var status = {}, lastBy = {}, pend = {}, big = [], flow = [], bar = null, off = nyOffsetSec();
   var px = [], flips = [], lastFlip = { 1: 0, "-1": 0 }, alertsOn = localStorage.getItem("bb.ofalert") === "1", actx = null;
   // Flip alert (not tested): after a fast move, the other side takes over the tape.
   var F_MOVE = 0.5, F_MIN = 15, F_WIN = 60e3, F_SHARE = 0.62, F_USD = 1e6, F_BIG = 250e3, F_NEAR = 0.35, F_COOL = 5 * 60e3;
@@ -1566,7 +1566,6 @@ function startFlow() {
   candles(60).then(function (c) { var cut = Date.now() - (F_MIN + 1) * 60e3;
     var seed = c.filter(function (k) { return k.t * 1000 >= cut; }).map(function (k) { return [k.t * 1000, k.c]; });
     px = seed.concat(px.filter(function (x) { return !seed.length || x[0] > seed[seed.length - 1][0]; })); }).catch(function () {});
-  var ref = function () { return status.Coinbase === "ok" ? "Coinbase" : "Binance"; };
   var money = function (v) { return v >= 1e6 ? "$" + (v / 1e6).toFixed(1) + "M" : "$" + Math.round(v / 1e3) + "K"; };
 
   var el = document.getElementById("of-chart");
@@ -1725,91 +1724,159 @@ function startFlow() {
   });
   el.addEventListener("mouseleave", function () { tip.style.display = "none"; });
 
-  var oldestCandle = Infinity, loadN = 0;
-  function pagedCandles(g) {        // Coinbase gives 300 candles a call: walk back to the oldest saved bubble, at most 10 calls
-    var want = big.length ? Math.floor(big[0].t / 1000) : 0, end = Math.floor(Date.now() / 1000), all = [], pages = 0;
-    function page() {
-      var start = end - 300 * g;
-      return fetch(API + g + "&start=" + new Date(start * 1000).toISOString() + "&end=" + new Date(end * 1000).toISOString())
-        .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-        .then(function (d) {
-          all = all.concat(d.map(function (c) { return { t: c[0], l: c[1], h: c[2], o: c[3], c: c[4], v: c[5] }; }));
-          pages++; end = start;
-          if (pages < 10 && d.length && end > want) return page();
-        });
-    }
-    return page().then(function () {
-      var m = {}; all.forEach(function (c) { m[c.t] = c; });
-      return fillGaps(Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.t - b.t; }), g);
-    });
+  // ---- candles that repair themselves (2026-12-23). `store` holds every real candle by time. The chart always gets one
+  // candle per slot from the oldest loaded to now, so a hole can't show. Anything missed (Mac asleep, wifi off, tab
+  // frozen, failed request) is fetched again until it's there: Coinbase first, OKX shifted to Coinbase's price second.
+  // k: "cb" = final from Coinbase, "live" = built from trades, "okx" = filled in, "flat" = Coinbase says no trades.
+  var store = {}, first = 0, loadN = 0, busy = false, again = false, painted = false, resetView = true, gapNote = "", retryT = null, lastSig = "";
+  var PAGE = 300, SETTLE = 150;                 // seconds after a candle closes before Coinbase's version is final
+  function slot(sec) { return Math.floor(sec / G) * G; }
+  function getJSON(url) {
+    var ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, 12000);
+    return fetch(url, { signal: ac.signal, cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .finally(function () { clearTimeout(t); });
   }
-  // Coinbase outages (2026-12-19: no trades 11 AM-1 PM NY) leave flat zero-volume candles. Fill each run of 3+
-  // from OKX BTC-USDT, shifted to Coinbase's price by the median gap on the good candles around it.
-  var gapNote = "";
+  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function cbPage(g, a, b, tries) {             // Coinbase candles a..b (UTC seconds, both included, at most 300)
+    return getJSON(API + g + "&start=" + new Date(a * 1000).toISOString() + "&end=" + new Date(b * 1000).toISOString())
+      .then(function (d) { if (!Array.isArray(d)) throw new Error("bad answer"); return d; })
+      .catch(function (e) { if ((tries || 0) >= 2) throw e; return wait(700 * ((tries || 0) + 1)).then(function () { return cbPage(g, a, b, (tries || 0) + 1); }); });
+  }
   function okxCandles(g, from, to) {
-    var bar = g === 60 ? "1m" : g === 300 ? "5m" : "15m", out = [], after = (to + g) * 1000, n = 0;
+    var bar = g === 60 ? "1m" : g === 300 ? "5m" : "15m", out = [], after = (to + g) * 1000, n = 0, max = Math.ceil((to - from) / g / 100) + 2;
     function step() {
-      return fetch("https://www.okx.com/api/v5/market/history-candles?instId=BTC-USDT&bar=" + bar + "&limit=100&after=" + after)
-        .then(function (r) { return r.json(); }).then(function (j) {
-          var d = (j && j.data) || []; n++;
-          d.forEach(function (x) { var t = +x[0] / 1000; if (t >= from && t <= to) out.push({ t: t, o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5] }); });
-          if (d.length && n < 8) { after = +d[d.length - 1][0]; if (after / 1000 > from) return step(); }
-        });
+      return getJSON("https://www.okx.com/api/v5/market/history-candles?instId=BTC-USDT&bar=" + bar + "&limit=100&after=" + after).then(function (j) {
+        var d = (j && j.data) || []; n++;
+        d.forEach(function (x) { var t = +x[0] / 1000; if (t >= from && t <= to) out.push({ t: t, o: +x[1], h: +x[2], l: +x[3], c: +x[4] }); });
+        if (d.length && n < max) { after = +d[d.length - 1][0]; if (after / 1000 > from) return wait(120).then(step); }
+      });
     }
     return step().then(function () { return out; });
   }
-  function fillGaps(c, g) {
-    var runs = [], i = 0;
-    while (i < c.length) {
-      if (c[i].v > 0) { i++; continue; }
-      var j = i; while (j + 1 < c.length && !(c[j + 1].v > 0)) j++;
-      if (j - i + 1 >= 3) runs.push([i, j]);
-      i = j + 1;
+  function mergeCb(rows, a, b) {
+    var now = Date.now() / 1000, got = {};
+    rows.forEach(function (r) {
+      var t = r[0], old = store[t], n = { t: t, l: r[1], h: r[2], o: r[3], c: r[4], k: "cb" };
+      if (t < a || t > b) return;
+      if (!(r[5] > 0)) return;                  // no trades: treat like a missing candle
+      got[t] = 1;
+      if (now - (t + G) < SETTLE) {             // still open, or Coinbase may not have finished it: keep what the live trades saw
+        n.k = "live";
+        if (old && old.k === "live") { n.h = Math.max(n.h, old.h); n.l = Math.min(n.l, old.l); n.c = old.c; }
+      }
+      store[t] = n;
+    });
+    for (var t = a; t <= b; t += G) if (!got[t] && now - (t + G) >= SETTLE) { var s = store[t] || (store[t] = { t: t, k: "flat" }); s.n = (s.n || 0) + 1; }
+  }
+  function needed() {                           // candle times still missing or not final yet
+    var now = Date.now() / 1000, end = slot(now), out = [];
+    for (var t = first; t <= end; t += G) { var c = store[t]; if (!c || (c.k !== "cb" && (t >= end - 2 * G || (now - (t + G) >= SETTLE && (c.n || 0) < 5)))) out.push(t); }
+    return out;
+  }
+  function fillFromOkx(my) {                    // slots Coinbase couldn't give us, with 8 good candles each side to line the prices up
+    var end = slot(Date.now() / 1000) - 2 * G, runs = [];
+    for (var t = first; t <= end; t += G) {
+      var c = store[t]; if (!c || c.k !== "flat" || c.okxTried) continue;
+      var L = runs[runs.length - 1]; if (L && t - L[1] <= 20 * G) L[1] = t; else runs.push([t, t]);
     }
-    runs = runs.slice(-3); gapNote = "";
-    if (!runs.length) return Promise.resolve(c);
-    return Promise.all(runs.map(function (r) {
-      var a = Math.max(0, r[0] - 8), b = Math.min(c.length - 1, r[1] + 8);
-      return okxCandles(g, c[a].t, c[b].t).then(function (ok) {
-        var om = {}; ok.forEach(function (x) { om[x.t] = x; });
-        var d = []; for (var k = a; k <= b; k++) if ((k < r[0] || k > r[1]) && c[k].v > 0 && om[c[k].t]) d.push(c[k].c - om[c[k].t].c);
-        if (!d.length) return;
-        d.sort(function (x, y) { return x - y; }); var sh = d[d.length >> 1], n = 0;
-        for (var k2 = r[0]; k2 <= r[1]; k2++) { var x = om[c[k2].t]; if (!x) continue; n++;
-          c[k2] = { t: c[k2].t, o: x.o + sh, h: x.h + sh, l: x.l + sh, c: x.c + sh, v: 0, filled: true }; }
-        if (n) gapNote = "Coinbase had no trades " + ctT(c[r[0]].t) + "–" + ctT(c[r[1]].t + g) + "; those candles are from OKX.";
-      }).catch(function () {});
-    })).then(function () { return c; });
+    return runs.reverse().slice(0, 6).reduce(function (p, r) {
+      return p.then(function () {
+        if (my !== loadN) return;
+        return okxCandles(G, r[0] - 8 * G, r[1] + 8 * G).then(function (ok) {
+          if (my !== loadN) return;
+          var d = []; ok.forEach(function (x) { var c = store[x.t]; if (c && c.k === "cb") d.push(c.c - x.c); });
+          if (!d.length && basis.OKXspot == null) return;
+          d.sort(function (x, y) { return x - y; }); var sh = d.length ? d[d.length >> 1] : basis.OKXspot; basis.OKXspot = sh;
+          ok.forEach(function (x) { var c = store[x.t]; if (x.t < r[0] || x.t > r[1] || (c && c.k !== "flat")) return;
+            store[x.t] = { t: x.t, o: x.o + sh, h: x.h + sh, l: x.l + sh, c: x.c + sh, k: "okx", n: (c && c.n) || 0 }; });
+          for (var t = r[0]; t <= r[1]; t += G) if (store[t] && store[t].k === "flat") store[t].okxTried = 1;
+        }).catch(function () {});
+      });
+    }, Promise.resolve());
   }
-  function loadHistory() {
-    ready = false; var my = ++loadN;
-    pagedCandles(G).then(function (c) {
-      if (my !== loadN || !c.length) return;
-      oldestCandle = c[0].t * 1000;
-      off = nyOffsetSec(); ctimes = c.map(function (k) { return k.t; });
-      cs.setData(c.map(function (k) { return { time: k.t + off, open: k.o, high: k.h, low: k.l, close: k.c }; }));
-      var L = c[c.length - 1]; bar = { time: L.t + off, open: L.o, high: L.h, low: L.l, close: L.c }; ready = true;
-      chart.timeScale().setVisibleLogicalRange({ from: c.length - (G === 60 ? 90 : 120), to: c.length + 4 });
-      if (typeof paintMarkers === "function") paintMarkers();
-      var st = document.getElementById("ofstat"); if (st && gapNote) { st.textContent = gapNote; st.title = gapNote; }
-    }).catch(function () { document.getElementById("ofstat").textContent = "Couldn't load past candles; live candles still build."; ready = true; });
+  function repair() {
+    if (busy) { again = true; return; }
+    busy = true; again = false; clearTimeout(retryT);
+    var my = loadN, need = needed().reverse(), pages = [], failed = false;      // newest first
+    need.forEach(function (t) { var P = pages[pages.length - 1]; if (P && t > P[1] - PAGE * G) P[0] = t; else pages.push([t, t]); });
+    var more = pages.length > 12;
+    pages.slice(0, 12).reduce(function (p, P) {
+      return p.then(function () {
+        if (my !== loadN) return;
+        return cbPage(G, P[0], P[1]).then(function (rows) { if (my !== loadN) return; mergeCb(rows, P[0], P[1]); paint(); }, function () { failed = true;
+          for (var t = P[0]; t <= P[1]; t += G) if (!store[t] && t < slot(Date.now() / 1000) - 2 * G) store[t] = { t: t, k: "flat" }; });
+      });
+    }, Promise.resolve()).then(function () { if (!more) return fillFromOkx(my); }).catch(function (e) { console.error(e); failed = true; }).then(function () {
+      if (my !== loadN) return;
+      busy = false; paint();
+      if (failed) retryT = setTimeout(repair, 5000); else if (again || more) repair();
+    });
   }
+  function paint() {
+    var end = slot(Date.now() / 1000), t = first, out = [], prev = null, fill = [], n0 = ctimes.length, old0 = ctimes[0];
+    while (t <= end && !(store[t] && store[t].o)) t += G;                        // start at the oldest candle we really have
+    for (; t <= end; t += G) {
+      var c = store[t];
+      if (!c || !c.o) c = { t: t, o: prev.c, h: prev.c, l: prev.c, c: prev.c };  // not here yet: hold the last price, repair() keeps trying
+      else if (c.k === "okx") fill.push(t);
+      out.push(c); prev = c;
+    }
+    if (!out.length) return;
+    var sig = G + "|" + out.map(function (k) { return k.t + "," + k.o + "," + k.h + "," + k.l + "," + k.c; }).join(";");
+    if (painted && sig === lastSig) return; lastSig = sig;                       // nothing new: leave the chart (and his scrolling) alone
+    var ts = chart.timeScale(), vr = painted && !resetView ? ts.getVisibleLogicalRange() : null;
+    off = nyOffsetSec(); ctimes = out.map(function (k) { return k.t; });
+    cs.setData(out.map(function (k) { return { time: k.t + off, open: k.o, high: k.h, low: k.l, close: k.c }; }));
+    var L = out[out.length - 1]; bar = { time: L.t + off, open: L.o, high: L.h, low: L.l, close: L.c };
+    if (vr) { var sh = vr.to >= n0 - 1 ? out.length - n0 : (old0 - ctimes[0]) / G; ts.setVisibleLogicalRange({ from: vr.from + sh, to: vr.to + sh }); }   // stay where he was looking
+    else ts.setVisibleLogicalRange({ from: out.length - (G === 60 ? 90 : 120), to: out.length + 4 });
+    painted = true; resetView = false;
+    if (typeof paintMarkers === "function") paintMarkers();
+    var b = fill.length - 1, a = b; while (a > 0 && fill[a] - fill[a - 1] === G) a--;
+    gapNote = b >= 0 && b - a >= 2 && fill[b] > Date.now() / 1000 - 86400 ? "Coinbase had no candles " + ctT(fill[a]) + "–" + ctT(fill[b] + G) + "; those are from OKX." : "";
+  }
+  function loadHistory() {                      // on open and when the candle size changes
+    loadN++; busy = false; store = {}; ctimes = []; painted = false; resetView = true; bar = null;
+    first = slot(Date.now() / 1000) - 299 * G; repair();
+    first -= 2700 * G; again = true;            // the newest page shows at once, the rest follows
+  }
+  chart.timeScale().subscribeVisibleLogicalRangeChange(function (r) {            // scrolled near the left end: load older candles
+    if (!r || !painted || busy || r.from > 30) return;
+    if (ctimes[0] > first + 5 * G) return;      // still waiting on the last batch
+    first -= 1500 * G; repair();
+  });
+  window.bbFlow = function () { return { g: G, first: first, busy: busy, times: ctimes.slice(), kinds: ctimes.map(function (t) { return (store[t] && store[t].k) || "none"; }), bar: bar, off: off, view: chart.timeScale().getVisibleLogicalRange() }; };   // for checking
   loadHistory();
+  setInterval(repair, 30000);
+  ["online", "focus", "pageshow"].forEach(function (n) { window.addEventListener(n, repair); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) repair(); });
 
+  // other exchanges trade a few dollars off Coinbase: remember the difference so prices line up even while Coinbase is down
+  var basis = {}, lastAt = {};
+  function cbFresh() { return status.Coinbase === "ok" && Date.now() - (lastAt.Coinbase || 0) < 10000; }
   function onTrade(ex, p, q, side, t) {
-    var usd = p * q, sec = Math.floor(t / 1000) * 1000; lastBy[ex] = p;
-    if (ex === ref()) { if (px.length && px[px.length - 1][0] === sec) px[px.length - 1][1] = p; else px.push([sec, p]); }
-    if (ex === ref() && ready) {
-      var bt = Math.floor(t / (G * 1000)) * G + off;
-      if (!bar || bt > bar.time) bar = { time: bt, open: p, high: p, low: p, close: p };
-      else if (bt === bar.time) { bar.high = Math.max(bar.high, p); bar.low = Math.min(bar.low, p); bar.close = p; }
-      if (bt >= bar.time) cs.update(bar);
+    var usd = p * q, sec = Math.floor(t / 1000) * 1000; lastBy[ex] = p; lastAt[ex] = Date.now();
+    if (ex !== "Coinbase" && cbFresh()) { var df = p - lastBy.Coinbase; basis[ex] = basis[ex] == null ? df : basis[ex] * 0.98 + df * 0.02; }
+    if (ex === "Coinbase" || (ex === "Binance" && !cbFresh() && basis.Binance != null)) {
+      var P = ex === "Coinbase" ? p : p - basis.Binance;
+      if (px.length && px[px.length - 1][0] === sec) px[px.length - 1][1] = P; else px.push([sec, P]);
+      liveCandle(P, t);
     }
     if (flow.length && flow[flow.length - 1][0] === sec) flow[flow.length - 1][side > 0 ? 1 : 2] += usd;
     else flow.push(side > 0 ? [sec, usd, 0] : [sec, 0, usd]);
     var k = ex + side, o = pend[k];
     if (o && t - o.last <= MERGE) { o.usd += usd; o.pq += p * usd; o.last = t; }
     else { if (o) flush(o); pend[k] = { t: t, last: t, usd: usd, pq: p * usd, side: side, ex: ex }; }
+  }
+  function liveCandle(p, t) {
+    var bt = slot(t / 1000), c = store[bt], last = ctimes[ctimes.length - 1];
+    if (c && c.k === "cb") return;
+    if (!c || c.k !== "live") c = store[bt] = { t: bt, o: p, h: p, l: p, c: p, k: "live" };
+    else { c.h = Math.max(c.h, p); c.l = Math.min(c.l, p); c.c = p; }
+    if (!painted || bt < last) return;
+    if (bt > last + G) { paint(); repair(); return; }                            // we slept through some candles: fill them now
+    if (bt > last) ctimes.push(bt);
+    bar = { time: bt + off, open: c.o, high: c.h, low: c.l, close: c.c }; cs.update(bar);
   }
   // ---- every bubble is saved in this browser (IndexedDB) and comes back when the board opens; nothing is deleted
   var db = null, seen = {};
@@ -1830,7 +1897,6 @@ function startFlow() {
       var old = rq.result || [];
       old.forEach(function (b) { if (!seen[b.id]) { seen[b.id] = 1; big.push(b); } });
       big.sort(function (a, c) { return a.t - c.t; });
-      if (old.length && big[0].t < oldestCandle) loadHistory();   // reach back so old bubbles have candles under them
       redraw();
     };
   });
@@ -1841,16 +1907,16 @@ function startFlow() {
     fetch("http://127.0.0.1:47900/bubbles?since=" + recSince, { cache: "no-store" })
       .then(function (r) { return r.json(); })
       .then(function (d) {
-        recOn = true; var added = 0, before = big.length ? big[0].t : Infinity;
+        recOn = true; var added = 0;
         (d.bubbles || []).forEach(function (b) { if (!seen[b.id]) { addBig(b); added++; } recSince = Math.max(recSince, b.t); });
-        if (added) { big.sort(function (a, c) { return a.t - c.t; }); if (big[0].t < before && big[0].t < oldestCandle) loadHistory(); redraw(); }
+        if (added) { big.sort(function (a, c) { return a.t - c.t; }); redraw(); }
       })
       .catch(function () { recOn = false; });
   }
   setTimeout(syncRecorder, 1500); setInterval(syncRecorder, 60000);
   function flush(o) {   // one order filled in pieces = one bubble; shifted by its exchange's gap to Coinbase so it sits on the candles
     if (o.usd < 100000) return;
-    var raw = o.pq / o.usd, r = lastBy[ref()], gap = r && lastBy[o.ex] ? lastBy[o.ex] - r : 0;
+    var raw = o.pq / o.usd, gap = o.ex === "Coinbase" ? 0 : cbFresh() ? lastBy[o.ex] - lastBy.Coinbase : basis[o.ex] || 0;
     addBig({ id: o.ex + ":" + o.side + ":" + o.t, t: o.t, p: raw - gap, raw: raw, usd: Math.round(o.usd), side: o.side, ex: o.ex });
   }
   setInterval(function () {
@@ -1873,15 +1939,28 @@ function startFlow() {
     var sv = document.getElementById("ofsaved"); if (sv) { sv.textContent = big.length.toLocaleString("en-US") + " saved" + (big.length ? " since " + new Date(big[0].t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "") + (recOn ? " · Mac recorder on" : " · Mac recorder off"); sv.title = recOn ? "Your Mac records every big trade 24/7, even with the board closed" : "Bubbles are only saved while the board is open (the Mac recorder isn't reachable from this device)"; }
   }, 1000);
 
+  var kill = {}, lastMsg = {};
   function connect(name) {
-    var f = FEEDS[name], ws, pinger;
-    try { ws = new WebSocket(f.url); } catch (e) { status[name] = "bad"; return; }
-    ws.onopen = function () { status[name] = "ok"; if (f.sub) ws.send(JSON.stringify(f.sub)); if (f.ping) pinger = setInterval(function () { if (ws.readyState === 1) ws.send(f.ping); }, 20000); };
-    ws.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (_) { return; }
+    var f = FEEDS[name], ws, pinger, done = false;
+    function down() {                           // don't wait for the browser to notice a dead connection
+      if (done) return; done = true; status[name] = "bad"; clearInterval(pinger);
+      if (ws) { ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null; try { ws.close(); } catch (e) {} }
+      setTimeout(function () { connect(name); }, 3000);
+    }
+    kill[name] = down; lastMsg[name] = Date.now();
+    try { ws = new WebSocket(f.url); } catch (e) { down(); return; }
+    ws.onopen = function () { status[name] = "ok"; lastMsg[name] = Date.now(); if (f.sub) ws.send(JSON.stringify(f.sub)); if (f.ping) pinger = setInterval(function () { if (ws.readyState === 1) ws.send(f.ping); }, 20000); if (name === "Coinbase") repair(); };
+    ws.onmessage = function (e) { lastMsg[name] = Date.now(); var m; try { m = JSON.parse(e.data); } catch (_) { return; }
       f.parse(m).forEach(function (x) { if (x[0] > 0 && x[1] > 0) onTrade(name, x[0], x[1], x[2], x[3] || Date.now()); }); };
-    ws.onclose = ws.onerror = function () { ws.onclose = ws.onerror = null; status[name] = "bad"; clearInterval(pinger); setTimeout(function () { connect(name); }, 5000); };
+    ws.onclose = ws.onerror = down;
   }
   Object.keys(FEEDS).forEach(connect);
+  var beat = Date.now();
+  setInterval(function () {                     // woke from sleep, or a feed went quiet for 45 seconds: fresh connections, then catch up
+    var now = Date.now(), slept = now - beat > 90000; beat = now;
+    Object.keys(FEEDS).forEach(function (n) { if (slept || now - lastMsg[n] > 45000) kill[n](); });
+    if (slept) repair();
+  }, 5000);
 
   function checkFlip(now) {
     if (px.length < 10 || now - px[0][0] < (F_MIN - 1) * 60e3) return;   // needs ~15 min of prices
@@ -1961,7 +2040,7 @@ function startFlow() {
     paint();
   }
   pills("ofmin", "v", function () { return minUsd; }, function (v) { minUsd = v; localStorage.setItem("bb.ofmin", v); });
-  pills("oftf", "g", function () { return G; }, function (v) { if (v === G) return; G = v; localStorage.setItem("bb.oftf", v); bar = null; loadHistory(); });
+  pills("oftf", "g", function () { return G; }, function (v) { if (v === G) return; G = v; localStorage.setItem("bb.oftf", v); loadHistory(); });
 }
 </script>
 </body>
