@@ -271,6 +271,17 @@
   .oflegend { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:11.5px; background:rgba(19,23,34,.9); padding:4px 8px; border-radius:999px; }
   .oflegend i { width:9px; height:9px; border-radius:50%; display:inline-block; margin-left:4px; }
   #of-tiles { display:flex; gap:6px; }
+  /* strategy cards: fold, move, auto order (2026-12-22) */
+  .side > * { order:20; } .side > .stratbar { order:0; }
+  .stratbar { display:flex; align-items:center; gap:8px; padding:2px 4px; color:var(--muted); font-size:11.5px; } .stratbar b { color:#fff; font-size:13px; margin-right:auto; }
+  .strat h3 { cursor:pointer; } .strat h3 .sctl { display:inline-flex; align-items:center; gap:4px; }
+  .sctl button { width:24px; height:24px; border-radius:7px; border:1px solid var(--line); background:rgba(255,255,255,.04); color:var(--muted); font-size:12px; line-height:1; cursor:pointer; padding:0; }
+  .sctl button:hover { color:#fff; border-color:rgba(255,255,255,.25); }
+  .strat.folded > :not(h3) { display:none !important; } .strat.folded h3 { margin-bottom:0; } .strat.folded h3 .meta { display:none; }
+  .strat h3 .fstat { display:none; } .strat.folded h3 .fstat { display:inline; color:var(--text); font-weight:600; font-size:11.5px; margin-right:4px; }
+  .strat.folded .sctl [data-fold] { transform:rotate(-90deg); }
+  #of52 { position:absolute; z-index:2; left:8px; bottom:34px; font-size:11px; color:var(--muted); background:rgba(19,23,34,.9); border:1px solid rgba(212,166,87,.35); padding:3px 9px; border-radius:999px; pointer-events:none; }
+  #of52:empty { display:none; } #of52 b { color:#D4A657; font-weight:600; }
   .oft { min-width:132px; background:rgba(19,23,34,.9); border:1px solid rgba(255,255,255,.07); border-radius:10px; padding:4px 8px; font-size:11px; color:var(--muted); }
   .oft .ob { position:relative; height:5px; border-radius:999px; background:#A3ABB9; margin:4px 0 3px; overflow:hidden; }
   .oft .ob i { position:absolute; left:0; top:0; bottom:0; background:var(--blue); border-radius:999px; }
@@ -369,6 +380,21 @@
       <details class="more" data-k="ethrules"><summary>Rules</summary>
         <div class="how">Same rules as the BTC card, on ETH-USD: range 8:30–9:00 CT, first 15m <b>close</b> outside it before 11 AM CT with volume 1.5x normal, stop at the other side, target 3x, out by 3 PM CT. Never used to build the rules: on ETH Dec 2019–Dec 2026 it made +0.17R a trade, score 4.47, up all 7 years. Uses the same Risk $ as the BTC card. BTC and ETH often break the same way, so on days both fire, two stops can land together.</div>
       </details>
+    </div>
+    <div class="stratbar" id="stratbar"><b>Strategies</b><span>Order</span><span class="btns"><button id="stratauto" title="Puts the one that is live or coming up next on top">Auto</button></span></div>
+    <div class="card xcard strat" id="xasia">
+      <h3>Asia range <span class="meta"><span class="pill x" title="Not a proven edge. Same rules as the opening range, at Tokyo's open: range 6:00 to 7:00 PM CT, first 15m close outside by 8:30 PM CT with 1.5x volume, stop other side, target 3x, out 12:30 AM CT. 367 past trades averaged +0.04R (about break-even).">Practice ⓘ</span><span class="xwhen"></span></span></h3>
+      <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
+      <div class="how xmsg"></div><div class="plan xplan"></div>
+      <div class="size">Risk $<input class="xrisk" type="number" min="1" step="5" value="10"> → <span class="xsz" style="display:contents"></span></div>
+      <div class="how xtpsl"></div><div class="how xodds"></div>
+    </div>
+    <div class="card xcard strat" id="xlon">
+      <h3>London range <span class="meta"><span class="pill x" title="Not a proven edge. Same rules as the opening range, at London's open: range 2:00 to 2:30 AM CT, first 15m close outside by 4:30 AM CT with 1.5x volume, stop other side, target 3x, out 8:30 AM CT. 203 past trades averaged -0.02R (slightly losing).">Practice ⓘ</span><span class="xwhen"></span></span></h3>
+      <div class="signal"><span class="dir wait xdir">…</span><span class="agree xsub"></span></div>
+      <div class="how xmsg"></div><div class="plan xplan"></div>
+      <div class="size">Risk $<input class="xrisk" type="number" min="1" step="5" value="10"> → <span class="xsz" style="display:contents"></span></div>
+      <div class="how xtpsl"></div><div class="how xodds"></div>
     </div>
     <div class="card xcard" id="xgap">
       <h3>Weekend gap <span class="meta"><span class="pill x" title="Extra tested trade. Opening range + weekend gap, one trade at a time: passed the 5K faster than the opening range alone (seen BTC 2019–26 and unseen BTC 2016–19). Tested 2026-12-18: half off at 1x the gap, stop to entry, rest out Mon 3 PM CT = +0.21R a trade, 60% green, 6/7 years up. If it's still open when Monday's opening range fires, skip the opening range.">Extra ⓘ</span><span class="xwhen"></span></span></h3>
@@ -1056,10 +1082,146 @@ function renderExtra() {             // only the weekend gap is left (score 3.2)
   else TG = { entryNote: "gap " + (g.gap >= 0 ? "+" : "") + g.gap.toFixed(2) + "%", tpNote: g.half ? "half taken · rest to Mon 3 PM CT" : "1x gap: take half" };
   paintX("xgap", g, TG);
   tagRanges(); tpslPaint();
+  try { renderSess(); } catch (e) { console.error(e); }
   var chip = document.getElementById("x-ext"), cs = document.getElementById("x-exts");
   if (g.state === "signal" && !g.result) { chip.textContent = g.side > 0 ? "BULLISH" : "BEARISH"; chip.className = "dir " + (g.side > 0 ? "long" : "short"); cs.textContent = ""; }
   else { chip.className = "dir wait"; chip.textContent = g.state === "off" ? "OFF" : g.state === "small" ? "NO TRADE" : g.result ? "DONE" : "WAIT"; cs.textContent = g.state === "off" ? "Sun 5 PM CT" : ""; }
 }
+
+/* ---------- session cards + movable strategy cards (2026-12-22). Asia and London are NOT proven edges (session_lab.py:
+   Tokyo 9:00 60m range +0.036R t 0.64, London 8:00 30m range -0.024R). Rules = session_lab: first 15m close outside the
+   range within 2.5h of the open, volume >= 1.5x the 96 candles before, stop other side, 3R, out 6.5h after the open. ---------- */
+function zUtc(tz, y, m, d, h, mi) {
+  var g = Date.UTC(y, m - 1, d, h, mi), p = {};
+  new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" })
+    .formatToParts(new Date(g)).forEach(function (x) { p[x.type] = +x.value; });
+  return g - (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - g);
+}
+var SCARDS = [
+  { id: "xasia", k: "asia", tz: "Asia/Tokyo", h: 9, mins: 60, odds: "Practice only, not a proven edge. 367 past trades: 43% ended green, average +0.04R (about break-even)." },
+  { id: "xlon", k: "lon", tz: "Europe/London", h: 8, mins: 30, odds: "Practice only, not a proven edge. 203 past trades: 40% ended green, average −0.02R (slightly losing)." }
+];
+var sLast = {};
+function sessDay(cfg, y, m, d, now, IX) {
+  var t0 = zUtc(cfg.tz, y, m, d, cfg.h, 0) / 1000, tR = t0 + cfg.mins * 60, tW = t0 + 9000, tX = t0 + 23400, o = { t0: t0, tR: tR, tW: tW, tX: tX }, i, t;
+  if (now < t0) { o.state = "before"; return o; }
+  o.hi = -Infinity; o.lo = Infinity;
+  for (t = t0; t < tR; t += 900) {
+    i = IX[t]; if (i == null) { o.state = now < tR + 180 ? "forming" : "nodata"; return o; }
+    o.hi = Math.max(o.hi, hist15[i].h); o.lo = Math.min(o.lo, hist15[i].l);
+  }
+  for (t = tR; t < tW; t += 900) {
+    i = IX[t]; if (i == null) break;
+    var c = hist15[i];
+    if (c.c > o.hi || c.c < o.lo) {
+      var s = c.c > o.hi ? 1 : -1, av = avgVol(i); o.rvol = av ? c.v / av : 0; o.side = s; o.breakT = t;
+      if (o.rvol < 1.5) { o.state = "novol"; return o; }
+      var sd = s > 0 ? c.c - o.lo : o.hi - c.c; setSig(o, s, c.c, sd, 3 * sd, i); walk(o, i, tX, now); return o;
+    }
+  }
+  o.state = IX[tW - 900] != null || now >= tW + 900 ? "nobreak" : "watching"; return o;
+}
+function sessNow(cfg, now, IX) {           // the newest session that has started, plus when the next one starts
+  var cur = null, next = null;
+  for (var k = 4; k >= -6 && !cur; k--) {
+    var d = new Date(zUtc("UTC", 1970, 1, 1, 0, 0) + (now + k * 86400) * 1000), p = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: cfg.tz, year: "numeric", month: "numeric", day: "numeric", weekday: "short" }).formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    if (p.weekday === "Sat" || p.weekday === "Sun") continue;
+    var o = sessDay(cfg, +p.year, +p.month, +p.day, now, IX);
+    if (o.state === "before") next = o.t0; else cur = o;
+  }
+  cur = cur || { state: "before" }; cur.next = next;
+  cur.open = cur.state === "signal" && !cur.result; cur.live = cur.state === "forming" || cur.state === "watching";
+  return cur;
+}
+function renderSess() {
+  if (hist15.length < 100) return;
+  var now = Date.now() / 1000, IX = hIdx();
+  SCARDS.forEach(function (cfg) {
+    var o = sLast[cfg.k] = sessNow(cfg, now, IX), card = document.getElementById(cfg.id), q = function (c) { return card.querySelector(c); };
+    var dir = q(".xdir"), sub = q(".xsub"), msg = q(".xmsg"), plan = q(".xplan"), sz = q(".xsz"), tp = q(".xtpsl");
+    var risk = Math.max(0, +q(".xrisk").value || 0), nx = o.next ? " Next range starts <b style='color:#fff'>" + ctD(o.next) + "</b>." : "";
+    var w = "WAIT", cl = "wait", st = "", m = "", pl = "";
+    plan.innerHTML = ""; sz.innerHTML = '<b class="wait">size shows on a signal</b>'; tp.innerHTML = ""; q(".xodds").textContent = cfg.odds; q(".xwhen").textContent = "";
+    if (o.state === "before") { st = "no session yet"; m = nx; }
+    else if (o.state === "forming") { st = "range forming until " + ctT(o.tR); m = "Mark the high and low until " + ctT(o.tR) + ". Then watch for a 15m close outside it until " + ctT(o.tW) + "."; }
+    else if (o.state === "watching") {
+      var need = 1.5 * avgVol(hist15.length), R = o.hi - o.lo;
+      w = "WATCH"; st = "until " + ctT(o.tW);
+      m = "Trade the first 15m <b style='color:#fff'>close</b> outside the range, only if that candle's volume is <b style='color:#fff'>" + need.toFixed(0) + " BTC</b> or more (1.5x normal). Stop: other side. Target: 3x. Out by " + ctT(o.tX) + ".";
+      pl = tilesHTML([{ l: "Long above", v: fmt(o.hi), s: "target about " + fmt(o.hi + 3 * R) }, { l: "Short below", v: fmt(o.lo), s: "target about " + fmt(o.lo - 3 * R) }, { l: "Range", v: fmt(R), s: (R / o.lo * 100).toFixed(2) + "% · your stop if it breaks at the edge" }]);
+      if (risk && R) sz.innerHTML = "about <b>" + (risk / R).toFixed(4) + " BTC</b><b>" + fmt(risk / R * o.hi) + "</b>";
+    }
+    else if (o.state === "novol") { w = "NO TRADE"; st = "break at " + ctT(o.breakT + 900) + " had " + o.rvol.toFixed(1) + "x volume"; m = "It needed 1.5x. Only the first close outside counts, so this session is done." + nx; }
+    else if (o.state === "nobreak") { w = "NO TRADE"; st = "no close outside by " + ctT(o.tW); m = "This session is done." + nx; }
+    else if (o.state === "nodata") { st = "price feed"; m = "Candles are missing. Check again in a minute."; }
+    else {
+      var open = !o.result; w = o.side > 0 ? "BULLISH" : "BEARISH"; cl = o.side > 0 ? "long" : "short";
+      st = open ? "signal at " + ctT(o.sigT) + " · volume " + o.rvol.toFixed(1) + "x" : (o.result === "stop" ? "stopped out" : o.result === "target" ? "target hit" : "closed on time") + (o.r != null ? " · " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "");
+      m = open ? "Enter at market if you're taking it, and set the stop in Tradeify first. Target 3x, or close at <b style='color:#fff'>" + ctT(o.tX) + "</b>. One trade at a time: skip it if another trade is open." : "Done for this session." + nx;
+      pl = levTiles(o, fmt, open, "break close", "3R", livePrice);
+      if (open && risk) {
+        var qty = risk / o.R, notional = qty * o.entry, lev = notional / 5000, pct = o.R / o.entry * 100;
+        sz.innerHTML = "<b>" + qty.toFixed(4) + " BTC</b><b>" + fmt(notional) + "</b><b>" + lev.toFixed(1) + "x</b><span class=\"sn\">" + levNote(lev) + "</span>";
+        tp.innerHTML = "Tradeify TP <b style='color:#fff'>+$" + Math.round(3 * risk) + "</b> (" + (3 * pct).toFixed(2) + "%) · SL <b style='color:#fff'>−$" + Math.round(risk) + "</b> (" + pct.toFixed(2) + "%)";
+      }
+    }
+    dir.textContent = w; dir.className = "dir " + cl + " xdir"; sub.textContent = st; msg.innerHTML = m; plan.innerHTML = pl;
+    if (!o.open && o.next && !o.live) q(".xwhen").textContent = "next " + ctD(o.next);
+  });
+  stratOrder();
+}
+var STRATS = ["orbcard", "xasia", "xlon", "xgap"], stratSt = { auto: true, order: null, folded: null };
+try { var _ss = JSON.parse(localStorage.getItem("bb.strat")); if (_ss) stratSt = _ss; } catch (e) {}
+function stratSave() { try { localStorage.setItem("bb.strat", JSON.stringify(stratSt)); } catch (e) {} }
+function stratRank() {                    // open trade first, then a session that is live now, then whichever starts soonest
+  var now = Date.now() / 1000, p = nyParts(Date.now()), r = {}, d, a, t;
+  var o = orbDay(p.y, p.m, p.d), g = xLast && xLast.gap, nextOrb = Infinity, nextGap = Infinity;
+  for (d = 0; d < 8; d++) {
+    a = nyDay(p, d); var wd = new Date(Date.UTC(a[0], a[1] - 1, a[2])).getUTCDay();
+    if (wd >= 1 && wd <= 5) { t = nyToUtc(a[0], a[1], a[2], 9) / 1000 + 1800; if (t > now && t < nextOrb) nextOrb = t; }
+    if (wd === 0) { t = nyToUtc(a[0], a[1], a[2], 18) / 1000; if (t > now && t < nextGap) nextGap = t; }
+  }
+  r.orbcard = [o.state === "signal" && !o.result ? 0 : o.state === "forming" || o.state === "watching" ? 1 : 2, nextOrb];
+  r.xgap = [g && g.state === "signal" && !g.result ? 0 : 2, nextGap];
+  SCARDS.forEach(function (c) { var s = sLast[c.k] || {}; r[c.id] = [s.open ? 0 : s.live ? 1 : 2, s.next || Infinity]; });
+  return STRATS.slice().sort(function (x, y) { return r[x][0] - r[y][0] || r[x][1] - r[y][1]; });
+}
+function stratOrder() {
+  var ord = stratSt.auto || !stratSt.order ? stratRank() : stratSt.order.filter(function (x) { return STRATS.indexOf(x) >= 0; }).concat(STRATS.filter(function (x) { return stratSt.order.indexOf(x) < 0; }));
+  if (!stratSt.folded) { stratSt.folded = {}; ord.forEach(function (id, i) { stratSt.folded[id] = i > 0; }); stratSave(); }   // first time: only the top one is open
+  ord.forEach(function (id, i) {
+    var c = document.getElementById(id); c.style.order = i + 1; c.classList.toggle("folded", !!stratSt.folded[id]);
+    var d = c.querySelector(".dir"), f = c.querySelector(".fstat"); if (d && f) f.textContent = d.textContent;
+  });
+  document.getElementById("stratauto").classList.toggle("on", !!stratSt.auto);
+  return ord;
+}
+(function () {
+  STRATS.forEach(function (id) {
+    var c = document.getElementById(id), h = c.querySelector("h3"); c.classList.add("strat");
+    var s = document.createElement("span"); s.className = "sctl";
+    s.innerHTML = '<span class="fstat"></span><button data-mv="-1" title="Move up">↑</button><button data-mv="1" title="Move down">↓</button><button data-fold title="Open or close">▾</button>';
+    h.appendChild(s);
+    h.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (b && b.dataset.mv) {
+        var ord = stratOrder(), i = ord.indexOf(id), j = i + (+b.dataset.mv);
+        if (j < 0 || j >= ord.length) return;
+        ord[i] = ord[j]; ord[j] = id; stratSt.order = ord; stratSt.auto = false; stratSave(); stratOrder(); return;
+      }
+      if (e.target.closest(".pill")) return;
+      stratSt.folded = stratSt.folded || {}; stratSt.folded[id] = !c.classList.contains("folded"); stratSave(); stratOrder();
+    });
+  });
+  document.getElementById("stratauto").onclick = function () { stratSt.auto = !stratSt.auto; if (!stratSt.auto) stratSt.order = stratRank(); stratSave(); stratOrder(); };
+  SCARDS.forEach(function (cfg) {
+    var inp = document.querySelector("#" + cfg.id + " .xrisk");
+    try { var v = localStorage.getItem("bb.risk." + cfg.k); if (v) inp.value = v; } catch (e) {}
+    inp.addEventListener("input", function () { try { localStorage.setItem("bb.risk." + cfg.k, inp.value); } catch (e) {} try { renderSess(); } catch (e) {} });
+    inp.addEventListener("click", function (e) { e.stopPropagation(); });
+  });
+})();
 function tpslBox(p, o, tpR, waitNote) {      // one Tradeify TP/SL box: ids p+"tpU" etc.; o = the open trade or null
   var risk = Math.max(0, +document.getElementById("orbrisk").value || 0), pct = o ? o.R / o.entry * 100 : null;
   var set = function (id, txt, copy, sub) { var b = document.getElementById(p + id); if (!b) return; b.dataset.copy = copy == null ? "" : copy; b.disabled = copy == null; b.innerHTML = txt + (sub ? "<small>" + sub + "</small>" : ""); };
@@ -1288,6 +1450,7 @@ loadHistory().then(function () { renderMeter(); renderOrb(); }).catch(function (
 <script>
 /* ---------- order flow: the main chart. Big trades as bubbles on Lightweight Charts candles (official plugin API) ---------- */
 (function () {
+  var qtf = /[?&]tf=(1|5|15)\b/.exec(location.search); if (qtf) { localStorage.setItem("bb.oftf", String(qtf[1] * 60)); localStorage.setItem("bb.mainmode", "flow"); }   // ?tf=15 opens the marked chart on 15m
   var k4 = document.getElementById("k4"), mode = localStorage.getItem("bb.mainmode") || "flow", started = false;
   function setMode(m) {
     mode = m; localStorage.setItem("bb.mainmode", m);
@@ -1360,6 +1523,111 @@ function startFlow() {
     }
   };
   cs.attachPrimitive(bubbles);
+
+  // ---- sessions and key levels (2026-12-22). Stock exchange hours on each exchange's own clock, weekdays:
+  // Asia = Tokyo 9:00-15:30, London 8:00-16:30, New York 9:30-16:00. Box = the session's high to low; its high and
+  // low lines run right until price touches them. Day and week = UTC (Coinbase daily candles, week starts Monday).
+  var SESS = [
+    { n: "Asia", tz: "Asia/Tokyo", s: [9, 0], e: [15, 30], c: "181,101,29" },
+    { n: "London", tz: "Europe/London", s: [8, 0], e: [16, 30], c: "168,50,50" },
+    { n: "New York", tz: "America/New_York", s: [9, 30], e: [16, 0], c: "47,95,179" }
+  ];
+  var ctimes = [], sess = [], lvlLines = [];
+  function zoneUtc(tz, y, m, d, h, mi) {      // wall time in tz -> UTC ms
+    var g = Date.UTC(y, m - 1, d, h, mi), p = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" })
+      .formatToParts(new Date(g)).forEach(function (x) { p[x.type] = +x.value; });
+    return g - (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - g);
+  }
+  function buildSessions(m15) {
+    var now = Date.now() / 1000, out = [];
+    SESS.forEach(function (S) {
+      for (var k = -5; k <= 1; k++) {
+        var d = new Date((now + k * 86400) * 1000), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate();
+        if (d.getUTCDay() % 6 === 0) continue;                       // exchanges are shut Saturday and Sunday
+        var a = zoneUtc(S.tz, y, m, dd, S.s[0], S.s[1]) / 1000, b = zoneUtc(S.tz, y, m, dd, S.e[0], S.e[1]) / 1000;
+        if (a > now || a < now - 3 * 86400) continue;
+        var hi = -Infinity, lo = Infinity, tH = null, tL = null;
+        m15.forEach(function (c) {
+          if (c.t >= a && c.t < b) { hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); }
+          else if (c.t >= b && hi > -Infinity) { if (tH == null && c.h >= hi) tH = c.t; if (tL == null && c.l <= lo) tL = c.t; }
+        });
+        if (hi > -Infinity) out.push({ S: S, a: a, b: b, hi: hi, lo: lo, tH: tH, tL: tL });
+      }
+    });
+    return out;
+  }
+  function xAt(t) {                             // UTC seconds -> x on the chart (works before, between and after loaded candles)
+    var n = ctimes.length; if (!n) return null;
+    var lo = 0, hi = n - 1, i;
+    if (t >= ctimes[hi]) i = hi + (t - ctimes[hi]) / G;
+    else if (t <= ctimes[0]) i = (t - ctimes[0]) / G;
+    else { while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (ctimes[mid] <= t) lo = mid; else hi = mid; } i = lo + (t - ctimes[lo]) / (ctimes[hi] - ctimes[lo]); }
+    return chart.timeScale().logicalToCoordinate(i);
+  }
+  var marks = {
+    _req: null,
+    attached: function (p) { this._req = p.requestUpdate; },
+    detached: function () { this._req = null; },
+    updateAllViews: function () {},
+    paneViews: function () {
+      return [{ zOrder: function () { return "bottom"; }, renderer: function () { return { draw: function (target) {
+        target.useMediaCoordinateSpace(function (s) {
+          var ctx = s.context, W = s.mediaSize.width, sp = chart.timeScale().options().barSpacing, now = Date.now() / 1000;
+          ctx.save(); ctx.font = "600 10.5px -apple-system,sans-serif"; ctx.lineWidth = 1;
+          sess.forEach(function (q) {
+            var live = now < q.b, hi = q.hi, lo = q.lo;
+            if (live && bar) { hi = Math.max(hi, bar.high); lo = Math.min(lo, bar.low); }
+            var x0 = xAt(q.a), x1 = live ? xAt(Math.floor(now / G) * G) : xAt(q.b), yH = cs.priceToCoordinate(hi), yL = cs.priceToCoordinate(lo);
+            if (x0 == null || x1 == null || yH == null || yL == null) return;
+            x0 -= sp / 2; x1 += live ? sp / 2 : -sp / 2;
+            if (x1 < 0 && (live || (q.tH != null && q.tL != null))) return;
+            ctx.fillStyle = "rgba(" + q.S.c + ",.17)"; ctx.fillRect(x0, yH, x1 - x0, yL - yH);
+            ctx.strokeStyle = "rgba(" + q.S.c + ",.6)"; ctx.strokeRect(Math.round(x0) + .5, Math.round(yH) + .5, Math.round(x1 - x0), Math.round(yL - yH));
+            ctx.fillStyle = "rgb(" + q.S.c + ")"; if (x0 > -60) ctx.fillText(q.S.n, x0 + 4, live ? yH + 13 : yH - 5);
+            if (live) return;
+            [[hi, yH, q.tH, " high"], [lo, yL, q.tL, " low"]].forEach(function (z) {
+              var xe = z[2] != null ? xAt(z[2]) : W, y = Math.round(z[1]) + .5;
+              if (xe == null || xe <= x1) return;
+              ctx.strokeStyle = "rgba(" + q.S.c + ",.95)"; ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(xe, y); ctx.stroke();
+              if (z[2] == null) { var tx = q.S.n + z[3], w = ctx.measureText(tx).width; ctx.fillStyle = "rgb(" + q.S.c + ")"; ctx.fillText(tx, W - w - 6, y - 4); }
+            });
+          });
+          ctx.restore();
+        });
+      } }; } }];
+    }
+  };
+  cs.attachPrimitive(marks);
+  var tag52 = document.createElement("div"); tag52.id = "of52"; el.appendChild(tag52);
+  function loadMarks() {
+    var end = Math.floor(Date.now() / 1000), iso = function (t) { return new Date(t * 1000).toISOString(); };
+    var get = function (g, a, b) {
+      return fetch(API + g + "&start=" + iso(a) + "&end=" + iso(b)).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function (d) { return d.map(function (c) { return { t: c[0], l: c[1], h: c[2], o: c[3], c: c[4] }; }); });
+    };
+    var join = function (r) { var m = {}; r[0].concat(r[1]).forEach(function (c) { m[c.t] = c; }); return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.t - b.t; }); };
+    Promise.all([get(900, end - 590 * 900, end - 295 * 900), get(900, end - 295 * 900, end)]).then(function (r) {
+      sess = buildSessions(join(r)); if (marks._req) marks._req();
+    }).catch(function () {});
+    Promise.all([get(86400, end - 372 * 86400, end - 280 * 86400), get(86400, end - 280 * 86400, end)]).then(function (r) {
+      var d = join(r).slice(-365), n = d.length; if (n < 9) return;
+      var hl = function (a) { return a.length ? { h: Math.max.apply(null, a.map(function (c) { return c.h; })), l: Math.min.apply(null, a.map(function (c) { return c.l; })) } : null; };
+      var wk = function (c) { return Math.floor((c.t / 86400 - 4) / 7); }, w = wk(d[n - 1]);          // weeks start Monday 00:00 UTC
+      var td = d[n - 1], yd = d[n - 2], tw = hl(d.filter(function (c) { return wk(c) === w; })), lw = hl(d.filter(function (c) { return wk(c) === w - 1; })), yr = hl(d);
+      var L = [["52wk high", yr.h, "#D4A657", 0], ["52wk low", yr.l, "#D4A657", 0], ["Last wk high", lw && lw.h, "#9B7FD1", 2], ["Last wk low", lw && lw.l, "#9B7FD1", 2],
+               ["Week high", tw.h, "#9B7FD1", 1], ["Week low", tw.l, "#9B7FD1", 1], ["Yest high", yd.h, "#8A93A6", 2], ["Yest low", yd.l, "#8A93A6", 2],
+               ["Today high", td.h, "#8A93A6", 1], ["Today low", td.l, "#8A93A6", 1]];
+      var seen = {}, rows = [];
+      L.forEach(function (x) { if (x[1] == null) return; var k = x[1].toFixed(2); if (seen[k]) seen[k].t += " / " + x[0]; else rows.push(seen[k] = { t: x[0], p: x[1], c: x[2], st: x[3] }); });
+      lvlLines.forEach(function (pl) { cs.removePriceLine(pl); });
+      lvlLines = rows.map(function (x) { return cs.createPriceLine({ price: x.p, color: x.c, lineWidth: 1, lineStyle: x.st, axisLabelVisible: true, title: x.t }); });
+      var px = td.c, pct = function (v) { return Math.abs((v - px) / px * 100).toFixed(1) + "%"; };
+      tag52.innerHTML = "52wk high <b>" + fmt(yr.h) + "</b> " + pct(yr.h) + " up · low <b>" + fmt(yr.l) + "</b> " + pct(yr.l) + " down";
+    }).catch(function () {});
+  }
+  loadMarks(); setInterval(loadMarks, 60000);
+  window.bbMarks = function () { return sess.map(function (q) { return { n: q.S.n, a: q.a, b: q.b, hi: q.hi, lo: q.lo, tH: q.tH, tL: q.tL }; }); };   // for checking the numbers
   var redraw = function () { if (bubbles._req) bubbles._req(); };
 
   var tip = document.createElement("div"); tip.id = "oftip"; el.appendChild(tip);
@@ -1435,7 +1703,7 @@ function startFlow() {
     pagedCandles(G).then(function (c) {
       if (my !== loadN || !c.length) return;
       oldestCandle = c[0].t * 1000;
-      off = nyOffsetSec();
+      off = nyOffsetSec(); ctimes = c.map(function (k) { return k.t; });
       cs.setData(c.map(function (k) { return { time: k.t + off, open: k.o, high: k.h, low: k.l, close: k.c }; }));
       var L = c[c.length - 1]; bar = { time: L.t + off, open: L.o, high: L.h, low: L.l, close: L.c }; ready = true;
       chart.timeScale().setVisibleLogicalRange({ from: c.length - (G === 60 ? 90 : 120), to: c.length + 4 });
