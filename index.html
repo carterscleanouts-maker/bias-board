@@ -1141,6 +1141,12 @@ function sessNow(cfg, now, IX) {           // the newest session that has starte
   cur.open = cur.state === "signal" && !cur.result; cur.live = cur.state === "forming" || cur.state === "watching";
   return cur;
 }
+function sessLast(o) {                     // one line about the session that just ended
+  if (o.state === "novol") return "no trade, the break at " + ctT(o.breakT + 900) + " had " + o.rvol.toFixed(1) + "x volume (needs 1.5x)";
+  if (o.state === "nobreak") return "no trade, no close outside the range";
+  if (o.state === "signal") return (o.side > 0 ? "bullish" : "bearish") + ", " + (o.result === "stop" ? "stopped out" : o.result === "target" ? "target hit" : "closed on time") + (o.r != null ? " " + (o.r >= 0 ? "+" : "") + o.r.toFixed(2) + "R" : "");
+  return "";
+}
 function renderSess() {
   if (hist15.length < 100) return;
   var now = Date.now() / 1000, IX = hIdx();
@@ -1150,7 +1156,13 @@ function renderSess() {
     var risk = Math.max(0, +q(".xrisk").value || 0), nx = o.next ? " Next range starts <b style='color:#fff'>" + ctD(o.next) + "</b>." : "";
     var w = "WAIT", cl = "wait", st = "", m = "", pl = "";
     plan.innerHTML = ""; sz.innerHTML = '<b class="wait">size shows on a signal</b>'; tp.innerHTML = ""; q(".xodds").textContent = cfg.odds; q(".xwhen").textContent = "";
-    if (o.state === "before") { st = "no session yet"; m = nx; }
+    var over = o.state === "before" || (now >= o.tX && !o.open);       // that session is finished: get ready for the next one
+    if (over && o.next) {
+      var mins = Math.max(1, Math.ceil((o.next - now) / 60)), hrs = Math.floor(mins / 60), last = sessLast(o);
+      w = "WAITING"; st = "starts " + ctD(o.next) + " · in " + (hrs ? hrs + "h " : "") + (mins % 60) + "m";
+      m = "Range forms " + ctT(o.next) + " to " + ctT(o.next + cfg.mins * 60) + ". The earliest signal is " + ctT(o.next + cfg.mins * 60 + 900) + ", the last is " + ctT(o.next + 9000) + "." + (last ? " Last session (" + new Date(o.t0 * 1000).toLocaleDateString("en-US", { timeZone: cfg.tz, weekday: "short" }) + "): " + last + "." : "");
+    }
+    else if (o.state === "before") { st = "no session yet"; m = nx; }
     else if (o.state === "forming") { st = "range forming until " + ctT(o.tR); m = "Mark the high and low until " + ctT(o.tR) + ". Then watch for a 15m close outside it until " + ctT(o.tW) + "."; }
     else if (o.state === "watching") {
       var need = 1.5 * avgVol(hist15.length), R = o.hi - o.lo;
@@ -1174,7 +1186,7 @@ function renderSess() {
       }
     }
     dir.textContent = w; dir.className = "dir " + cl + " xdir"; sub.textContent = st; msg.innerHTML = m; plan.innerHTML = pl;
-    if (!o.open && o.next && !o.live) q(".xwhen").textContent = "next " + ctD(o.next);
+    if (!o.open && o.next && !o.live && !over) q(".xwhen").textContent = "next " + ctD(o.next);
   });
   stratOrder();
 }
